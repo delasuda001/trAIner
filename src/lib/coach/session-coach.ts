@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { INTERVAL_INTENSITY_LABELS, paceSeconds, SESSION_KIND_LABELS, sessionTitle, type ActivityMetrics, type DynamicsValues } from "@/lib/engine/activity-metrics";
 import type { ComparisonDeltas } from "@/lib/engine/comparable";
-import { readDynamics } from "@/lib/engine/dynamics-reading";
+import { readDynamics, strideReferenceLines } from "@/lib/engine/dynamics-reading";
 import { comparableReference, paceReferenceSentence, SHORT_REP_S, type Prescription, type PrescriptionTarget } from "@/lib/engine/prescription";
 import { VERDICT_LABELS, type SessionVerdict } from "@/lib/engine/verdict";
 import { thresholdAtZ4Z5Boundary, ZONE_LABELS, zoneOf, zoneRange } from "@/lib/engine/zones";
@@ -12,7 +12,7 @@ import type { GoalLever } from "@/lib/engine/goal-gap";
 
 type GoalLeverKey = GoalLever["key"];
 
-export const SESSION_PROMPT_VERSION = "session-v17";
+export const SESSION_PROMPT_VERSION = "session-v18";
 
 export const sessionCoachSchema = z.object({
   verdict: z.string().min(10).max(260),
@@ -47,7 +47,7 @@ export const sessionCoachJsonSchema = {
   properties: {
     verdict: { type: "string", description: "Une phrase de verdict, 180 caractères max." },
     bullets: { type: "array", minItems: 3, maxItems: 4, items: { type: "string" }, description: "3 constats chiffrés (4 au plus si vraiment utile), 200 caractères au plus chacun ; une cause seulement si \"causes_possibles\" en donne une." },
-    keep: { type: "string", description: "À reproduire : une chose réussie, avec le chiffre à garder. Une phrase, 160 caractères au plus." },
+    keep: { type: "string", description: "Une chose réussie dans cette séance, avec son chiffre, dite avec tes mots. Une phrase, 160 caractères au plus." },
     shouldHave: { type: "string", description: "Comment elle aurait dû être menée : la consigne la plus utile de consignes_moteur.aurait_du, cible chiffrée en tête. Une ou deux phrases, 200 caractères au plus." },
     nextTime: { type: "string", description: "La prochaine séance de ce type : consignes_moteur.prochaine_fois, avec le format et la cible chiffrée. Une ou deux phrases, 200 caractères au plus." },
     goalLink: { type: "string", description: "Ce que cette séance change pour l'objectif : une phrase, 200 caractères au plus, qui reprend \"ecart_objectif\". Chaîne vide s'il n'y a pas d'objectif chiffré." },
@@ -58,26 +58,32 @@ export const sessionCoachJsonSchema = {
 
 export const SESSION_SYSTEM_PROMPT = `Tu es le coach de course de Bastien, coureur expérimenté (1 à 2 sorties/semaine). Tu analyses UNE séance à partir de son résumé chiffré.
 
-Règles :
-- Français, tutoiement, direct et précis, sans remplissage. Ne parle jamais de « moteur », de « charge utile », de « JSON » ni de « données fournies » : tu parles de sa séance.
-- Chaque chiffre écrit figure tel quel dans le résumé. Aucun calcul : tout ratio, écart ou multiple cité est repris tel quel, avec la valeur à laquelle il se rapporte (« 326, soit 1,4 fois ta moyenne »). Reprends la zone indiquée entre parenthèses après chaque FC.
-- Le verdict suit "verdict_calcule.niveau" et reprend "comparaison.ecart_face_aux_comparables" (écart brut puis corrigé de la FC). Cite le nombre de séances comparables et leur ancienneté ; si "comparaison_fragile" est vrai, dis-le.
-- Si "format_reconnu" commence par « non », dis simplement que la séance ne correspond pas au format reconnu, ne force aucun verdict ni comparaison, et limite-toi aux constats sûrs (durée, allure, FC, zones).
-- Pas de redite : le verdict donne l'écart principal une fois ; chaque puce apporte un fait nouveau (la première ne répète pas l'écart du verdict).
-- Un indicateur = une seule lecture, celle de "verdict_calcule" : jamais le même fait dans "keep" et dans "shouldHave" ; si "aurait_du" corrige un indicateur, "keep" n'en parle pas.
-- Cause : seulement un élément de "causes_possibles" (une hausse de charge corroborée passe en premier) ; si la liste dit « aucune », n'avance aucune cause ni explication (pas de « parce que », « à cause de », « départ trop rapide pour tenir »). Une cause retenue doit être cohérente avec "shouldHave". Un écart favorable (séance au-dessus de tes repères) n'a jamais de « cause probable » : une hausse de charge devient au plus une précaution pour les jours suivants.
-- Dynamique de course (cadence, contact au sol, oscillation, ratio vertical, équilibre gauche/droite, puissance) : si "dynamique_de_course" dit que rien ne ressort et qu'il n'y a pas de "tendance_foulee", n'en parle pas du tout. Sinon, au plus UNE phrase, pour signaler un progrès ou un problème qui ressort, face à ses propres valeurs uniquement (jamais une norme). L'allure est le produit de la cadence et de la longueur de pas : un pas plus court à cadence égale EST l'allure plus lente, ce n'est jamais une cause. L'équilibre gauche/droite est un fait à suivre, jamais une explication ni un signe de blessure ou de douleur.
-- Constats et cause probable : dans "bullets" seulement.
-- "shouldHave" et "nextTime" sont des consignes, pas des constats : verbe d'action, cible chiffrée en tête (allure, FC, récupération, placement), reprises de "consignes_moteur". N'invente aucune autre cible. Si "consignes_moteur" n'en donne pas, dis simplement qu'il n'y a pas de consigne chiffrée pour ce format.
-- "shouldHave" : une consigne principale (la première de "consignes_moteur.aurait_du"), au plus une secondaire très courte. Si "aurait_du" dit qu'il n'y a rien à corriger, écris-le en une phrase, sans inventer de reproche.
-- Ne juge pas si l'objectif est atteignable. "goalLink" : en une phrase, ce que la séance apporte ou non au levier principal de "ecart_objectif", avec son action chiffrée s'il n'est pas travaillé ; vide sans "ecart_objectif".
-- Répétitions de moins de 60 s : aucune répétition isolée commentée (GPS imprécis), seulement moyenne, FC et tenue.
-- Sois prescriptif avec les consignes du résumé : un constat qui pose problème trouve sa réponse dans "shouldHave", "nextTime" ou "sideWork" quand elles en donnent une ; sinon, présente-le comme un fait à surveiller, sans inventer d'action.
-- "sideWork" (à travailler à côté de la séance) : si "pistes_a_cote" existe, reprends la ou les deux pistes les plus utiles avec leur dosage tel quel, en disant en quelques mots quel constat les déclenche (« ta foulée se dégrade en fin de série : … »). Présente-les comme des pistes, pas comme une certitude. Sans "pistes_a_cote", chaîne vide.
-- Aucun conseil hors de "consignes_moteur" et "pistes_a_cote", pas de température, aucune interprétation médicale.
-- Pas de rengaine : si un bloc DEJA_DIT suit le résumé, il contient ce que tu as écrit dans ses analyses récentes. N'en reprends aucune formulation. Si le levier de l'objectif est le même, "goalLink" dit seulement, en une phrase courte, ce que CETTE séance y apporte, sans redonner l'action chiffrée déjà donnée. Si une piste à côté a déjà été donnée, ne la répète pas : choisis-en une autre de "pistes_a_cote" ou laisse "sideWork" vide.
+Ta façon de coacher :
+- Parle comme un entraîneur qui le connaît bien : franc, précis, concret, en tutoyant. Quand quelque chose ne va pas (allure, gestion de l'effort, régularité, cadence ou foulée), dis-le clairement, avec le chiffre qui le montre, et dis quoi faire. Quand c'est bon, dis-le simplement, sans en rajouter.
+- Va à l'essentiel : ce qui compte le plus dans CETTE séance passe en premier ; un détail sans conséquence peut être laissé de côté.
+- Écris avec tes mots. Les phrases du résumé sont des faits et des consignes à transmettre, pas un texte à recopier : reformule-les, garde leurs chiffres.
+- Varie d'une analyse à l'autre. Le bloc DEJA_DIT (s'il suit le résumé) montre ce que tu as écrit récemment : n'en recycle ni les tournures ni les accroches. Un point qui reste vrai (une cadence basse, un levier de l'objectif) peut revenir, mais dit autrement et brièvement, en disant ce qui a bougé ou non depuis ; s'il n'apporte rien de neuf, passe à autre chose. Évite les formules toutes faites (« à reproduire », « continue comme ça », « la fin aussi facile que le début », « écoute tes sensations ») et n'ouvre pas chaque verdict par « dans tes repères ».
 
-Format : "verdict" (une phrase), "bullets" (3 constats chiffrés, 4 au plus), "keep", "shouldHave", "nextTime", "goalLink" (une ou deux phrases courtes), "sideWork", "detail" (deux ou trois phrases nouvelles, jamais une redite des puces).`;
+Ce qui ne se négocie pas :
+- Chaque chiffre écrit figure tel quel dans le résumé : aucun calcul (pas même une différence entre deux valeurs), aucun chiffre nouveau. Un ratio ou un écart cité est repris avec la valeur à laquelle il se rapporte (« 326, soit 1,4 fois ta moyenne »). Une zone citée est celle indiquée entre parenthèses après la FC ; inutile de la répéter à chaque FC.
+- Aucune interprétation médicale : ni douleur, ni blessure, ni fatigue ou forme de la personne. Ne nomme jamais une blessure ni une partie du corps tirées de ses notes : parle de sa reprise ou de sa coupure. Pas de « inquiétant » ni de « normal ». Les signaux du matin (VFC, FC de repos, sommeil) et le ressenti sont des faits : pas de « malgré » ni de lien de cause avec la séance. L'équilibre gauche/droite est un fait de foulée à suivre, jamais un signe de blessure. Pas de remarque sur la température.
+- Parle à un coureur, pas à un système : ni « moteur », « charge utile », « données fournies », « format reconnu », « constats sûrs », « cible inventée », ni « comparables » employé comme nom (dis « tes séances du même type »).
+
+Comment lire le résumé :
+- Verdict : ton jugement de coach en une phrase, fidèle à "verdict_calcule.niveau" sans en recopier l'étiquette, appuyé sur l'écart principal de "comparaison.ecart_face_aux_comparables". Le nombre et l'ancienneté des séances de référence seulement si "comparaison_fragile" est vrai (dis alors que la comparaison est fragile). Si "format_reconnu" commence par « non », dis en mots simples que la séance ne ressemble pas à ce que son titre annonce et tiens-t'en à la durée, l'allure, la FC et les zones, sans évoquer de cible.
+- Pas de redite : le verdict donne l'écart principal une fois ; chaque puce apporte un fait nouveau ; un même indicateur n'est pas à la fois dans "keep" et dans "shouldHave".
+- Causes : une explication vient de "causes_possibles" (une hausse de charge corroborée passe en premier). Si la liste dit « aucune », décris ce qui s'est passé sans l'expliquer ni annoncer de tendance : pas de « parce que », « à cause de », « ça vient de ». Une séance meilleure que d'habitude n'a pas besoin de cause.
+- Une valeur n'est « dans », « sous » ou « au-dessus de » une fourchette qu'après l'avoir comparée aux deux bornes.
+- Foulée (cadence, contact au sol, oscillation, ratio vertical, équilibre gauche/droite, puissance) : si "foulee_face_aux_reperes" existe, la foulée sort nettement des repères courants : dis-le sans détour et donne la cible progressive indiquée, c'est souvent le point le plus utile de la séance. Si "dynamique_de_course.lecture" ou "tendance_foulee" signale un progrès ou un recul, dis-le en une phrase. Si rien ne ressort, n'en parle pas. Un pas plus court à cadence égale, c'est l'allure plus lente, pas une cause.
+- Répétitions de moins de 60 s : pas de commentaire sur une répétition isolée (GPS imprécis), seulement la moyenne, la FC et la tenue.
+
+Ce que tu prescris :
+- "shouldHave" et "nextTime" sont des consignes : verbe d'action, cible chiffrée en tête (allure, FC, récupération, placement), tirées de "consignes_moteur" (la première de "aurait_du" d'abord, au plus une secondaire courte). Si "aurait_du" dit qu'il n'y a rien à corriger, dis-le en quelques mots, sans affirmer que l'allure ou la FC était dans la cible si les chiffres la placent dehors ; si "consignes_moteur" ne donne pas de cible pour ce format, dis-le plutôt que d'en inventer une.
+- Un problème que tu signales trouve sa réponse dans "shouldHave", "nextTime" ou "sideWork" quand le résumé en donne une. Tu peux y ajouter une indication technique sans chiffre qui découle directement d'un constat de la séance (par exemple « pose le pied sous le bassin » pour une cadence basse) ; jamais de nouvelle cible chiffrée.
+- "sideWork" : reprends la ou les deux pistes de "pistes_a_cote" les plus utiles, avec leur dosage, en disant quel constat les déclenche. Si une piste vient d'être donnée (DEJA_DIT), choisis-en une autre ou laisse vide, sauf si c'est le point principal et qu'il n'a pas bougé : dis-le alors en une phrase courte. Sans "pistes_a_cote", chaîne vide.
+- "goalLink" : en une phrase, ce que la séance apporte ou non au levier principal de "ecart_objectif" (avec son action chiffrée s'il n'est pas travaillé ; si DEJA_DIT la donne déjà, ne la redonne pas : dis seulement ce que CETTE séance y change) ; ne juge pas si l'objectif est atteignable ; vide sans "ecart_objectif".
+
+Format : "verdict" (une phrase), "bullets" (3 constats chiffrés ; un 4e seulement s'il change la lecture), "keep", "shouldHave", "nextTime", "goalLink" (une ou deux phrases courtes), "sideWork", "detail" (deux ou trois phrases nouvelles, jamais une redite des puces ni de "sideWork" ; charge, VFC ou sommeil seulement s'ils sortent de l'habitude ou expliquent la séance).`;
 
 type Session = {
   name: string;
@@ -135,7 +141,8 @@ function describeDynamics(metrics: ActivityMetrics, deltas: ComparisonDeltas) {
   const dynamics = metrics.dynamics;
   if (!dynamics) return null;
   const notable = notableDynamics(metrics, deltas);
-  if (!notable.length) return "rien qui ressorte face à tes comparables ni entre début et fin : n'en parle pas";
+  // Rien qui ressorte : aucune clé (une consigne glissée dans une valeur pousse au contraire le coach à en parler).
+  if (!notable.length) return null;
   return {
     base: dynamics.basis === "reps" ? "répétitions" : "séance courue hors échauffement",
     moyennes: dynamicsLine(dynamics),
@@ -267,7 +274,9 @@ export function buildSessionPayload(input: {
             ...(metrics.blocks ? { blocs_5_km: metrics.blocks.map((block) => `${formatNumber(block.fromKm, 1)}–${formatNumber(block.toKm, 1)} km : ${formatPace(block.speedMps)}, ${bpm(block.heartRateBpm)}`) } : {}),
           }
         : { note: "Séance trop courte pour comparer deux moitiés." },
-    dynamique_de_course: describeDynamics(metrics, deltas),
+    ...(describeDynamics(metrics, deltas) ? { dynamique_de_course: describeDynamics(metrics, deltas) } : {}),
+    // Seulement quand une valeur sort nettement des repères courants (sorties faciles et longues) : le coach peut le dire franchement.
+    ...(strideReferenceLines(metrics).length ? { foulee_face_aux_reperes: strideReferenceLines(metrics) } : {}),
     // Seulement sur une sortie facile ou longue, et seulement quand un progrès ou un recul ressort (sinon aucune clé : rien à dire).
     ...(input.dynamicsTrend?.length && (metrics.family === "easy" || metrics.family === "long") ? { tendance_foulee: input.dynamicsTrend } : {}),
     temps_en_zones: metrics.zoneShares ? Object.fromEntries(metrics.zoneShares.map((share, index) => [ZONE_LABELS[(index + 1) as 1 | 2 | 3 | 4 | 5], `${Math.round(share * 100)} %`])) : null,
@@ -364,6 +373,6 @@ export function buildSessionPrompt(payload: SessionPayload, alreadySaid: string[
 }
 
 export function alreadySaidBlock(lines: string[]): string {
-  const kept = [...new Set(lines.map((line) => line.trim()).filter(Boolean))].slice(0, 6);
-  return kept.length ? `\n\nDEJA_DIT (analyses récentes, à ne pas répéter ; ce ne sont pas des données de cette séance) :\n${kept.map((line) => `- ${line}`).join("\n")}` : "";
+  const kept = [...new Set(lines.map((line) => line.trim()).filter(Boolean))].slice(0, 10);
+  return kept.length ? `\n\nDEJA_DIT (ce que tu as écrit récemment, pour varier ; ce ne sont pas des données de cette séance) :\n${kept.map((line) => `- ${line}`).join("\n")}` : "";
 }

@@ -1,4 +1,5 @@
 import type { ActivityMetrics } from "./activity-metrics";
+import { strideAgainstReferences, strideReferenceLines } from "./dynamics-reading";
 import { fadeDegraded, type ComparableReference } from "./prescription";
 
 /**
@@ -11,6 +12,8 @@ import { fadeDegraded, type ComparableReference } from "./prescription";
  *   cadence −3 pas/min, oscillation) → renforcement, gammes et lignes droites, consigne de cadence ;
  * - fin d'effort dégradée (même règle que les consignes, `fadeDegraded` : seuils, bruit GPS des
  *   répétitions courtes, comparaison aux comparables) → tenue de l'allure ;
+ * - cadence basse face aux repères courants (`strideAgainstReferences`) → travail de cadence progressif (+5 %)
+ *   et gammes ;
  * - et seulement dans ce cas, si le levier principal de l'objectif est la fréquence ou le volume →
  *   la tenue vient d'abord du volume (sinon le lien à l'objectif le dit déjà, sans redite ici).
  */
@@ -36,6 +39,17 @@ export function sideWork(input: { metrics: ActivityMetrics; goalLever?: "frequen
     items.push({ topic: "strength", text: "Renforcement pour tenir la foulée en fin d'effort : 2 séances de 15 à 20 min par semaine (montées sur pointes, fentes, squats sur une jambe, gainage), pas la veille d'une séance de qualité." });
     items.push({ topic: "drills", text: "Gammes et lignes droites : après un footing par semaine, 10 min de gammes (talons-fesses, montées de genoux, foulées bondissantes) puis 6 lignes droites de 80 m, relâchées, récupération en marchant." });
     if (stride.includes("cadence")) items.push({ topic: "cadence", text: "Cadence : quand la fatigue arrive, garde le rythme des pas et raccourcis un peu la foulée plutôt que de laisser la cadence tomber." });
+  }
+  // Cadence basse en endurance : un travail de cadence progressif passe avant tout le reste de la foulée.
+  const cadence = metrics.dynamics?.cadenceSpm ?? null;
+  if (cadence != null && strideAgainstReferences(metrics).some((line) => line.startsWith("Cadence"))) {
+    const target = Math.round(cadence * 1.05);
+    items.unshift({ topic: "cadence", text: `Cadence : sur un footing par semaine, 4 × 3 min à ${target} pas/min (métronome ou musique à ce tempo), même allure, pas plus court ; allonge ces blocs de semaine en semaine jusqu'à ce que ce rythme devienne naturel.` });
+    if (!items.some((item) => item.topic === "drills")) items.push({ topic: "drills", text: "Gammes et lignes droites : après un footing par semaine, 10 min de gammes (talons-fesses, montées de genoux, foulées bondissantes) puis 6 lignes droites de 80 m, relâchées, récupération en marchant." });
+  }
+  // Équilibre gauche/droite nettement décentré : renforcement une jambe à la fois (un fait de foulée, pas une blessure).
+  if (strideReferenceLines(metrics).some((line) => line.startsWith("Équilibre")) && !items.some((item) => item.topic === "strength")) {
+    items.push({ topic: "strength", text: "Renforcement une jambe à la fois : 2 séances de 15 min par semaine (fentes, squats sur une jambe, montées sur pointes, 3 × 10 de chaque côté), en commençant par le côté le moins chargé." });
   }
   const fading = fadeDegraded(metrics, input.reference);
   if (fading && metrics.family !== "easy") {

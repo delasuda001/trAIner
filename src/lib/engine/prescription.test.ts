@@ -104,7 +104,7 @@ describe("prescribe, fractionné", () => {
     const result = prescribe(input(metrics, { context: null, weeklyRunMinutes: 240 }));
     if (result.status !== "ok") throw new Error("attendu ok");
     expect(result.shouldHave).toEqual([]);
-    expect(result.keep).toContain("à reproduire");
+    expect(result.keep).toContain("dans la cible");
     expect(result.next.format).toBe("4 × 2 km");
   });
 
@@ -166,7 +166,7 @@ describe("prescribe, fractionné", () => {
     const steady = prescribe(input({ ...metrics, work: { ...(metrics.work as Work), fadeSPerKm: 7, averageSpeedMps: 1000 / 221 } }, { context: null, reference: null }));
     if (steady.status !== "ok") throw new Error("attendu ok");
     expect(steady.shouldHave).toEqual([]);
-    expect(steady.keep).toBe("Répétitions à 3:41/km en moyenne dans la cible 3:38–3:44/km : à reproduire.");
+    expect(steady.keep).toBe("Répétitions à 3:41/km en moyenne dans la cible 3:38–3:44/km.");
   });
 
   it("répétitions longues au seuil : FC cible autour de la FC seuil (164–171), pas la Z4 Garmin sous le seuil", () => {
@@ -281,7 +281,7 @@ describe("prescribe, fractionné sans allure cible (ni seuil ni objectif chiffr�
     if (result.status !== "ok") throw new Error("attendu ok");
     expect(result.target).toMatchObject({ paceFastS: null, label: "allure semi du moment", heartRateLow: 154, heartRateHigh: 164 });
     expect(result.shouldHave).toEqual([]);
-    expect(result.keep).toBe("Répétitions à 5:17/km et 158 bpm, dans la cible 154–164 bpm, 6 s/km entre la plus rapide et la plus lente : à reproduire.");
+    expect(result.keep).toBe("Répétitions à 5:17/km et 158 bpm, dans la cible 154–164 bpm, 6 s/km entre la plus rapide et la plus lente.");
     expect(result.next.cue).toBe("Une répétition de plus : 4 × 1 km à 154–164 bpm (repère d'allure : 5:17/km, celle de cette séance), récupération 1:30, comme cette fois.");
     expect(result.next.cue).not.toMatch(/1re répétition à \d+ bpm/);
   });
@@ -320,5 +320,26 @@ describe("prescribe, endurance avec une part notable au-dessus de la Z2", () => 
     if (result.status !== "ok") throw new Error("attendu ok");
     expect(result.shouldHave).toEqual([]);
     expect(result.keep).toMatch(/^FC moyenne à 140 bpm/);
+  });
+});
+
+describe("toutes les sorties au seuil sans le vouloir", () => {
+  const steady: ActivityMetrics = { ...base, kind: "threshold", family: "steady", structure: "continuous", work: null, mainSpeedMps: 2.55, mainHeartRateBpm: 159, halves: { first: { speedMps: 2.55, heartRateBpm: 157 }, second: { speedMps: 2.55, heartRateBpm: 161 }, fadePct: 0, driftPct: 2.5, fadeSPerKm: 0 } };
+
+  it("une seule facile sur 6 courses continues : la séance redevient une endurance, sans « à reproduire » ni continu plus long", () => {
+    const result = prescribe(input(steady, { recentContinuous: { runs: 6, easy: 1 }, level: "beginner" }));
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.keep).toBeNull();
+    expect(result.shouldHave[0]).toContain("1 sortie facile sur tes 6 dernières courses continues");
+    expect(result.next.target.zone).toBe("Z2");
+  });
+
+  it("des sorties faciles par ailleurs : un continu au seuil reste une séance de seuil", () => {
+    const result = prescribe(input(steady, { recentContinuous: { runs: 6, easy: 4 }, level: "beginner" }));
+    expect(result.status === "ok" ? result.next.target.zone : null).not.toBe("Z2");
+    // Coureur confirmé : le tempo est un choix (peu de sorties), pas une erreur de dosage.
+    const confirmed = prescribe(input(steady, { recentContinuous: { runs: 6, easy: 1 }, level: "confirmed" }));
+    expect(confirmed.status === "ok" ? confirmed.next.target.zone : null).not.toBe("Z2");
   });
 });

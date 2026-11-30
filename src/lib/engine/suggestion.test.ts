@@ -3,7 +3,7 @@ import { addDays } from "@/lib/dates";
 import type { HeartRateZones } from "@/lib/source/types";
 import type { LoadSummary } from "./load";
 import type { RecoverySignals } from "./recovery";
-import { pacingCue, strideWorkReason, suggestNextSession, type SuggestionInput, type SuggestionRun } from "./suggestion";
+import { detectComeback, pacingCue, strideWorkReason, suggestNextSession, type SuggestionInput, type SuggestionRun } from "./suggestion";
 
 const today = "2026-11-15";
 const zones: HeartRateZones = { floors: [110, 128, 149, 159, 167], maxHeartRateBpm: 189, lactateThresholdHeartRateBpm: 169, method: "LACTATE_THRESHOLD" };
@@ -60,11 +60,19 @@ describe("suggestNextSession", () => {
     expect(suggestNextSession(input([run(20, "endurance", "easy")])).primary.title).toBe("Reprise en endurance");
   });
 
-  it("donne une alternative facile quand la récupération est dégradée", () => {
-    const result = suggestNextSession(input([run(12, "intervals_vo2", "intervals"), run(4, "endurance", "easy")], { recovery: recovery("poor", ["hrv_low", "resting_hr_high"]) }));
+  it("un signal du matin dégradé : la qualité reste, avec une alternative facile", () => {
+    const result = suggestNextSession(input([run(12, "intervals_vo2", "intervals"), run(4, "endurance", "easy")], { recovery: recovery("watch", ["hrv_low"]) }));
     expect(result.primary.type).toBe("threshold");
     expect(result.alternative?.type).toBe("recovery_run");
     expect(result.alternative?.reason).toContain("VFC");
+  });
+
+  it("plusieurs signaux du matin dégradés aujourd'hui : le footing facile passe devant, la qualité suit", () => {
+    const result = suggestNextSession(input([run(12, "intervals_vo2", "intervals"), run(4, "endurance", "easy")], { recovery: recovery("poor", ["hrv_low", "resting_hr_high"]) }));
+    expect(result.primary.type).toBe("recovery_run");
+    expect(result.reason).toContain("Ta VFC est sous ta plage habituelle et ta FC de repos est au-dessus de ta base");
+    expect(result.alternative?.type).toBe("rest");
+    expect(result.then?.type).toBe("threshold");
   });
 
   it("donne la séance d'après, cohérente avec 2 sorties par semaine", () => {
@@ -326,3 +334,32 @@ describe("plans B et C", () => {
     expect(strideWorkReason({ strideFatigueSessions: 0, trendDecline: false, goalText: "améliorer ma dynamique de course" })).toContain("objectif");
   });
 });
+
+describe("reprise après une coupure", () => {
+  it("repère une coupure de 3 semaines ou plus terminée il y a moins de 3 semaines", () => {
+    const dates = ["2026-09-01", "2026-09-05", "2026-11-02", "2026-11-05", "2026-11-09"];
+    // 58 jours de coupure : 44 jours d'endurance seule (les trois quarts).
+    expect(detectComeback(dates, today)).toEqual({ returnDate: "2026-11-02", gapDays: 58, easyDays: 44 });
+    expect(detectComeback(dates, "2026-12-10")).not.toBeNull();
+    expect(detectComeback(dates, "2026-12-16")).toBeNull();
+    // Coupure de 3 semaines : 3 semaines d'endurance.
+    expect(detectComeback(["2026-10-01", "2026-10-22", "2026-10-25"], "2026-11-15")).toBeNull();
+    expect(detectComeback(["2026-10-01", "2026-10-22", "2026-10-25"], "2026-11-10")).toMatchObject({ easyDays: 21 });
+    expect(detectComeback(["2026-11-01", "2026-11-05", "2026-11-09"], today)).toBeNull();
+  });
+
+  it("pendant la reprise : endurance seule, la plus longue sortie depuis la reprise + 5 min, même sans qualité récente", () => {
+    const runs = [run(13, "recovery", "easy", 24), run(10, "endurance", "easy", 30), run(3, "endurance", "easy", 30)];
+    const result = suggestNextSession(input(runs, { comeback: { returnDate: addDays(today, -13), gapDays: 56, easyDays: 42 } }));
+    expect(result.primary.type).toBe("endurance");
+    expect(result.primary.title).toBe("Reprise en endurance");
+    expect(result.primary.durationMin).toBe(35);
+    expect(result.reason).toContain("après 8 semaines sans courir : encore 4 semaines d'endurance seule");
+    expect(result.then?.type).toBe("endurance");
+  });
+
+  it("cadence basse sur 2 sorties faciles : raison du travail de foulée", () => {
+    expect(strideWorkReason({ strideFatigueSessions: 0, trendDecline: false, goalText: "", lowCadenceSessions: 2 })).toContain("ta cadence est basse sur 2 sorties faciles");
+  });
+});
+

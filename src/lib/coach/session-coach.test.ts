@@ -36,9 +36,9 @@ function payloadFor(reps: number) {
 }
 
 describe("charge utile du débrief", () => {
-  it("reste sous ~2 850 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition)", () => {
+  it("reste sous ~3 300 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition ; session-v18 : +~250, consignes réécrites en conseils plutôt qu'en interdits, garde-fous de vocabulaire et de frontière médicale)", () => {
     const size = buildSessionPrompt(payloadFor(20)).length + SESSION_SYSTEM_PROMPT.length;
-    expect(size / 3.2).toBeLessThan(2850);
+    expect(size / 3.2).toBeLessThan(3300);
   });
 
   it("détaille au plus 8 répétitions", () => {
@@ -66,7 +66,7 @@ describe("ressenti et dynamique dans la charge utile", () => {
     const metrics = intervalMetrics(3);
     const payload = buildSessionPayload({ session, metrics, deltas, verdict: classifyVerdict(metrics, deltas), comparables, zones, lactateThresholdSpeedMps: 3.833, context, goal: {}, feeling: { perceivedEffort: 8, note: "jambes lourdes, nuit courte" } });
     expect(payload.ressenti).toEqual({ effort_percu: "8/10", note: "jambes lourdes, nuit courte" });
-    expect(payload.dynamique_de_course).toBeNull();
+    expect(payload.dynamique_de_course).toBeUndefined();
   });
 });
 
@@ -104,12 +104,12 @@ describe("session-v13 : répétitions courtes, foulée, écart à l'objectif, se
     expect(String(structure.precision)).toContain("imprécise au GPS");
   });
 
-  it("foulée sans écart notable : le coach est prié de ne pas en parler", () => {
+  it("foulée sans écart notable : aucune clé de dynamique (rien à commenter)", () => {
     const metrics = intervalMetrics(3);
     const values = { cadenceSpm: 171, groundContactMs: 259, verticalOscillationMm: 86, verticalRatioPct: 6, stepLengthM: 1.39 };
     const withDynamics: ActivityMetrics = { ...metrics, dynamics: { ...values, basis: "reps", early: values, late: values } };
     const payload = buildSessionPayload({ session, metrics: withDynamics, deltas, verdict: classifyVerdict(metrics, deltas), comparables, zones, lactateThresholdSpeedMps: 3.833, context, goal: {} });
-    expect(payload.dynamique_de_course).toContain("n'en parle pas");
+    expect("dynamique_de_course" in payload).toBe(false);
   });
 
   it("transmet l'écart à l'objectif et l'origine du seuil, dont les chiffres passent le garde-fou", () => {

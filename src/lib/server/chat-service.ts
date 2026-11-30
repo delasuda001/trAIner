@@ -1,6 +1,6 @@
-import { AVERAGE_WINDOW_WEEKS } from "@/lib/engine/goal-gap";
 import "server-only";
 
+import { AVERAGE_WINDOW_WEEKS } from "@/lib/engine/goal-gap";
 import { getLlmClient } from "@/lib/coach";
 import { buildChatPrompt, CHAT_HISTORY_MESSAGES, CHAT_SYSTEM_PROMPT, chatAnswerJsonSchema, chatAnswerSchema, type ChatAnswer } from "@/lib/coach/chat-coach";
 import { DAY_INDEX, saveWeekConstraint } from "./week-constraint";

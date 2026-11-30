@@ -10,5 +10,5 @@ describe("tableau de bord à la demande", () => {
     expect(wantsDashboard("Ta reco pour samedi ?")).toBe(true);
     expect(wantsDashboard("J'ai eu mal aux jambes hier soir, normal ?")).toBe(false);
     expect(wantsDashboard("Pourquoi mes répétitions étaient plus lentes ?")).toBe(false);
-  });
+  }, 30_000); // import lourd du service (base, moteur) : lent quand toute la suite tourne en parallèle.
 });

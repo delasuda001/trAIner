@@ -1,7 +1,7 @@
 # Passation — Sillage (ex trAIner)
 
 Note tenue à jour à chaque étape commitée, pour qu'un nouveau fil reparte sans relire l'historique.
-Dernière mise à jour : 25 novembre 2026, soir Toronto (DEUX ENVIRONNEMENTS prod/test et lot de corrections, branche `claude/project-thread-2bx6ms`, EN TEST, promotion en prod à lancer par Bastien ; avant : 21 novembre 2026, 14 h 30 Toronto (ouverture à Benoît, effort de course et coureur multisport, EN LIGNE depuis `claude/project-thread-bl665v` ; avant, 10 h 30 : jauge de l'abonnement fiable par le relevé /usage sans token, schéma `docs/ARCHITECTURE.md` ; EN LIGNE depuis la branche `claude/project-thread-uaymy0` ; avant, 20 nov. 18 h 40 : récupération et volume des fractionnés, continus longs, allure du moment ; avant : zones génériques recalées, allure facile réelle, contrôle de cohérence et relecture IA ; EN LIGNE depuis la branche `claude/project-thread-p09am7` (= s7rvwt + page Paramètres en catégories repliables, 20 nov. 16 h 30 Toronto), sauvegardes `data/backups/*-2026-11-20-avant-correctifs.db`).
+Dernière mise à jour : 30 novembre 2026, soir Toronto (coach rééquilibré et profils fictifs, branche `claude/project-thread-yxvj9w`, voir la dernière section ; avant : 25 novembre 2026, soir Toronto (DEUX ENVIRONNEMENTS prod/test et lot de corrections, branche `claude/project-thread-2bx6ms`, EN TEST, promotion en prod à lancer par Bastien ; avant : 21 novembre 2026, 14 h 30 Toronto (ouverture à Benoît, effort de course et coureur multisport, EN LIGNE depuis `claude/project-thread-bl665v` ; avant, 10 h 30 : jauge de l'abonnement fiable par le relevé /usage sans token, schéma `docs/ARCHITECTURE.md` ; EN LIGNE depuis la branche `claude/project-thread-uaymy0` ; avant, 20 nov. 18 h 40 : récupération et volume des fractionnés, continus longs, allure du moment ; avant : zones génériques recalées, allure facile réelle, contrôle de cohérence et relecture IA ; EN LIGNE depuis la branche `claude/project-thread-p09am7` (= s7rvwt + page Paramètres en catégories repliables, 20 nov. 16 h 30 Toronto), sauvegardes `data/backups/*-2026-11-20-avant-correctifs.db`).
 
 ## En deux phrases
 
@@ -805,3 +805,35 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
 - Anti-répétition : bloc DEJA_DIT hors empreinte (`session-v17`, `outlook-v7`). Plans B/C : footing + gammes / côtes orientées foulée (`strideWorkReason`).
 - Vérifié : 1 appel réel (séance du 29 nov. de Bastien), sortie propre. Conseil du jour non vérifié (fenêtre 5 h pleine à 17 h 31, remise à 17 h 40 Toronto).
 - Restes visuels non faits : cibles tactiles < 44 px, tableaux sans indice de défilement sur téléphone, légendes couleur, doublon « Prochaine séance · demain ».
+
+## Coach rééquilibré, profils fictifs (30 nov., branche `claude/project-thread-yxvj9w`)
+
+- Revue du lot précédent (`je5e2z`) : rien de bloquant ; ordre des `import "server-only"` rétabli.
+- Consignes du coach `session-v18` / `outlook-v8` : écrites comme une façon de coacher (franc quand ça ne va pas, reformuler
+  au lieu de recopier, varier grâce à DEJA_DIT, formules toutes faites à éviter) plutôt qu'une liste d'interdits. Restent
+  stricts : chiffres du résumé seulement (garde-fou en code inchangé), frontière médicale (jamais une blessure ni une partie
+  du corps tirée des notes, pas de « inquiétant » / « normal », signaux du matin = faits sans lien de cause), vocabulaire
+  sans jargon système. DEJA_DIT : verdict, keep, goalLink, sideWork, detail des 2 dernières analyses (10 lignes max).
+- Foulée face aux repères courants (`strideReferenceLines`, dynamics-reading.ts) : cadence < 155 pas/min en endurance
+  (avec contact au sol ≥ 285 ms et ratio vertical ≥ 9 % en appui) et équilibre G/D à ≥ 2,5 points de 50 % ; clé
+  `foulee_face_aux_reperes`, cible progressive +5 % (jamais une norme imposée), pistes cadence / gammes / renforcement
+  unilatéral, plans B/C « foulée » si cadence basse sur 2 sorties en 6 semaines. Bastien : seules 6 anciennes séances touchées.
+- Moteur : reprise après ≥ 21 jours sans courir → endurance seule pendant 3/4 de la coupure (3 à 8 semaines,
+  `detectComeback`) ; débutant/intermédiaire dont < 25 % des continus sur 6 semaines sont faciles → la séance « au seuil »
+  devient une endurance ratée (`everyRunHard`) ; ≥ 2 signaux du matin dégradés le jour même → footing facile en séance
+  principale ; sortie longue suggérée plafonnée (+10 %, +20 % au plus jusqu'à 70 min) ; sortie longue > 2 h : même durée la
+  prochaine fois (plus de retour à 120) ; endurance sous la plage FC : seul le plafond compte, allure courue conservée ;
+  fractionné dont le départ était déjà dans la cible : consigne de tenue ; niveau non débutant si ≥ 6 séances structurées
+  et ≥ 20 km/sem malgré peu d'historique ; présentation de l'invité selon son niveau (`athlete.ts`).
+- Charge utile : `dynamique_de_course` absente quand rien ne ressort ; `ecart_objectif` absent quand tous les leviers sont au
+  niveau, et `goalLink` alors vidé en code (`finalize` du job) ; queues « : à reproduire » et « la fin aussi facile que le
+  début » retirées du moteur ; leçon du conseil du jour « rien à corriger » au lieu de « séance dans la cible ».
+- Profils fictifs (TEST seulement) : `scripts/synthetic-profiles.ts` (`create`, `inspect`, `coach --out=…`), 8 profils `fx…`
+  (débutante tout en Z4, 10 km, marathon, cadence basse, déséquilibre G/D, données éparses, reprise après fracture de
+  fatigue, surcharge avec VFC basse), séances synthétiques à 1 Hz + historique en résumés. Refuse de tourner hors data/test ;
+  plafond commun des invités relevé dans le registre de TEST. Deux passages (32 sorties chacun, Sonnet), audit par deux
+  relecteurs Opus en lecture seule entre les deux. Restes connus : « dans tes repères » encore fréquent en ouverture,
+  lien à l'objectif parfois redonné malgré DEJA_DIT, tempo en sandwich (bloc au milieu d'un footing) non reconnu,
+  continu à allure course pas plafonné à la durée de la course, objectif chrono jamais remis en question quand le repère
+  le bat largement, coureur « confirmé » épars (1 sortie / 10 jours) toujours en Z3 non repris.
+

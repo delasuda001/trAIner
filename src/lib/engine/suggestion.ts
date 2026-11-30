@@ -156,6 +156,11 @@ export type SuggestionInput = {
    */
   beginner?: boolean;
   /**
+   * Reprise après une coupure (cf. `detectComeback`) : pendant les premières semaines, endurance seule,
+   * allongée peu à peu. Une règle d'entraînement (progressivité après un arrêt), jamais un avis médical.
+   */
+  comeback?: Comeback | null;
+  /**
    * Foulée à travailler (cf. `strideWorkReason`) : la raison en clair, ou null. Ajoute aux plans B/C une option
    * avec gammes et lignes droites (footing) ou des côtes courtes axées sur la foulée (qualité).
    */
@@ -167,10 +172,34 @@ export type SuggestionInput = {
  * se dégrade en fin d'effort, une tendance de foulée en recul, ou un objectif qui parle de dynamique, de foulée ou de
  * cadence. Renvoie la raison en clair (pour la note de l'option), sinon null.
  */
-export function strideWorkReason(input: { strideFatigueSessions: number; trendDecline: boolean; goalText: string }): string | null {
+export function strideWorkReason(input: { strideFatigueSessions: number; trendDecline: boolean; goalText: string; /** Sorties faciles des 6 dernières semaines à cadence basse face aux repères courants. */ lowCadenceSessions?: number }): string | null {
+  if ((input.lowCadenceSessions ?? 0) >= 2) return `ta cadence est basse sur ${input.lowCadenceSessions} sorties faciles ces 6 dernières semaines`;
   if (input.strideFatigueSessions >= 2) return `ta foulée s'est dégradée en fin d'effort sur ${input.strideFatigueSessions} séances ces 6 dernières semaines`;
   if (input.trendDecline) return "ta foulée recule sur tes sorties faciles ces dernières semaines";
   if (/dynamique|foul[ée]e|cadence|technique de course/i.test(input.goalText)) return "ton objectif parle de ta foulée";
+  return null;
+}
+
+export type Comeback = { returnDate: string; gapDays: number; /** Jours d'endurance seule après la reprise. */ easyDays: number };
+
+/** Coupure d'au moins 3 semaines sans courir, puis reprise. */
+export const COMEBACK_GAP_DAYS = 21;
+/** Endurance seule après la reprise : les trois quarts de la coupure, entre 3 et 8 semaines. */
+const COMEBACK_MIN_EASY_DAYS = 21;
+const COMEBACK_MAX_EASY_DAYS = 56;
+
+/**
+ * Reprise récente : la dernière coupure d'au moins `COMEBACK_GAP_DAYS` jours entre deux courses, tant que la phase
+ * d'endurance qui la suit n'est pas terminée (plus la coupure est longue, plus la phase dure). `dates` : toutes les
+ * courses, dans l'ordre. Règle de progressivité d'entraînement, jamais un avis médical.
+ */
+export function detectComeback(dates: string[], today: string): Comeback | null {
+  for (let index = dates.length - 1; index > 0 && daysBetween(dates[index], today) < COMEBACK_MAX_EASY_DAYS; index -= 1) {
+    const gapDays = daysBetween(dates[index - 1], dates[index]);
+    if (gapDays < COMEBACK_GAP_DAYS) continue;
+    const easyDays = Math.min(COMEBACK_MAX_EASY_DAYS, Math.max(COMEBACK_MIN_EASY_DAYS, Math.round(gapDays * 0.75)));
+    return daysBetween(dates[index], today) < easyDays ? { returnDate: dates[index], gapDays, easyDays } : null;
+  }
   return null;
 }
 
@@ -432,7 +461,8 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   const plannedRunsPerWeek = constraint?.runsThisWeek != null ? Math.max(1, Math.min(usualRunsPerWeek, constraint.runsThisWeek)) : usualRunsPerWeek;
   const qualityEveryDays = plan ? WEEKLY_QUALITY_DAYS : 8;
   const longEveryDays = plan ? 6 : 14;
-  const longSession = (): SuggestedSession => (plan ? longRunSession(input, plan) : enduranceSession(input, roundTo5(Math.min(120, Math.max(70, longest8w * 1.1))), "Sortie longue", "long"));
+  // Sortie longue : +10 % sur la plus longue des 8 semaines (jusqu'à 70 min, +20 % au plus) : jamais un saut de 50 %.
+  const longSession = (): SuggestedSession => (plan ? longRunSession(input, plan) : enduranceSession(input, roundTo5(Math.min(120, Math.max(longest8w * 1.1, Math.min(70, longest8w * 1.2)))), "Sortie longue", "long"));
   const longReason = (): string => {
     if (!plan) return daysSinceLastLong == null ? "Pas de sortie longue récente : c'est le meilleur levier d'endurance." : `Ta dernière sortie longue date de ${daysSinceLastLong} jours et la qualité est faite : allonge en restant en Z2.`;
     return plan.longRunStep
@@ -479,6 +509,20 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   } else if (daysSinceLastRun == null || daysSinceLastRun >= 14) {
     primary = enduranceSession(input, 40, "Reprise en endurance");
     reason = daysSinceLastRun == null ? "Aucune course récente : on repart sur une base aérobie facile." : `Ta dernière course date de ${daysSinceLastRun} jours : on reprend en endurance avant de remettre de l'intensité.`;
+  } else if (recovery.state === "poor" && today === labelToday) {
+    // Plusieurs signaux du matin dégradés AUJOURD'HUI : la séance facile passe devant (des faits mesurés, pas un état de forme).
+    const signals = recovery.flags.map((flag) => (flag === "hrv_low" ? "ta VFC est sous ta plage habituelle" : flag === "resting_hr_high" ? "ta FC de repos est au-dessus de ta base" : "ta nuit a été courte"));
+    primary = { type: "recovery_run", title: "Footing facile", durationMin: 35, structure: "35 min très faciles, en aisance respiratoire.", target: easyTarget(input, 1) };
+    reason = `${signals.length > 1 ? `${signals.slice(0, -1).join(", ")} et ${signals.at(-1)}` : signals[0]} : la prochaine sortie est un footing facile ; la séance de qualité ou la sortie longue attend que ces repères reviennent.`;
+    reason = reason.charAt(0).toUpperCase() + reason.slice(1);
+  } else if (input.comeback && daysBetween(input.comeback.returnDate, today) < input.comeback.easyDays) {
+    // Reprise : endurance seule, la plus longue sortie depuis la reprise + 5 min au plus.
+    const back = runs.filter((run) => run.localDate >= (input.comeback as Comeback).returnDate);
+    const longestBackMin = Math.max(0, ...present(back.map((run) => run.movingTimeS))) / 60;
+    primary = enduranceSession(input, roundTo5(Math.max(25, Math.min(60, longestBackMin + 5))), "Reprise en endurance");
+    const weeksOff = Math.round(input.comeback.gapDays / 7);
+    const weeksLeft = Math.max(1, Math.round((input.comeback.easyDays - daysBetween(input.comeback.returnDate, today)) / 7));
+    reason = `Tu as repris il y a ${daysBetween(input.comeback.returnDate, today)} jours après ${weeksOff} semaines sans courir : encore ${weeksLeft} semaine${weeksLeft > 1 ? "s" : ""} d'endurance seule, 5 min de plus au maximum d'une sortie à l'autre, avant de remettre de l'intensité.`;
   } else if (load.ratio != null && load.ratio >= highLoadRatio && (input.loadAlert == null || input.loadAlert.actionable)) {
     primary = enduranceSession(input, roundTo5(Math.min(50, typicalEasyMin)));
     // En langage de coureur : la semaine, et ce qui confirme qu'elle pèse ; les chiffres vont dans le détail.
@@ -647,7 +691,7 @@ export function suggestNextSession(input: SuggestionInput): Suggestion {
 
   let alternative: Suggestion["alternative"] = null;
   const recovery = input.recovery;
-  if ((recovery.state === "poor" || recovery.state === "watch") && primary.type !== "endurance" && primary.type !== "race") {
+  if ((recovery.state === "poor" || recovery.state === "watch") && primary.type !== "endurance" && primary.type !== "recovery_run" && primary.type !== "race") {
     const flagText = recovery.flags.map((flag) => (flag === "hrv_low" ? "VFC sous ta plage habituelle" : flag === "resting_hr_high" ? "FC de repos au-dessus de ta base" : "nuit courte")).join(", ");
     alternative = { type: "recovery_run", title: "Footing facile", durationMin: 35, structure: "35 min très faciles.", target: easyTarget(input, 1), reason: `Si les signaux restent dégradés le jour J (${flagText}), remplace par ce footing facile.` };
   } else if (recovery.state === "poor") {

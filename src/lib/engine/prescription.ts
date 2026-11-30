@@ -197,6 +197,13 @@ export type PrescriptionInput = {
   aerobicTrainingEffect?: number | null;
   /** Temps de course hebdomadaire moyen (min) des 4 semaines avant la séance : plafonne le volume de qualité proposé. */
   weeklyRunMinutes?: number | null;
+  /**
+   * Courses continues des 6 semaines avant la séance (celle-ci comprise) : combien, et combien de faciles ou longues.
+   * Presque aucune facile : le coureur court tout au seuil sans le vouloir (cf. `everyRunHard`).
+   */
+  recentContinuous?: { runs: number; easy: number } | null;
+  /** Niveau déduit des données : un coureur confirmé qui ne court qu'en tempo le fait exprès (peu de sorties, qualité choisie). */
+  level?: "beginner" | "intermediate" | "confirmed";
   raceTargets: RaceTarget[];
   /** Répétitions longues des 12 semaines précédant la séance. */
   efforts: RecentEffort[];
@@ -521,6 +528,8 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
     else if (shortRecovery) execution.push(`Récupération : ${formatClock(plan.recoveryS)} entre les répétitions au lieu de ${formatClock(recovery)}, pour ne plus perdre ${fade} s/km sur la dernière.`);
     // Départ déjà côté lent : demander de « partir à » la borne lente reviendrait à partir plus vite.
     else if (hasPace && first >= slow) execution.push(`Gestion : 1re répétition déjà à ${pace(first)}, et pourtant ${fade} s/km de perdus en fin de séance ; garde ce départ et retire une répétition plutôt que de forcer la fin.`);
+    // Départ déjà dans la fourchette : « pars à » la borne lente ne changerait presque rien ; la consigne porte sur la tenue.
+    else if (hasPace && first >= fast) execution.push(`Gestion : départ déjà dans la cible (${pace(first)}), mais ${fade} s/km de perdus en fin de série ; cale toutes les répétitions sur ${pace(slow)}, et arrête la série dès qu'une répétition sort de la cible de plus de ${MARGINAL_S} s/km.`);
     else execution.push(`Gestion : pars à ${hasPace ? pace(slow) : "l'allure de ta dernière répétition"} dès la 1re pour ne plus perdre ${fade} s/km en fin de séance.`);
   }
   if (hrCost) execution.push(`Intensité : tiens ${band(target)} sans chercher plus vite ; FC des répétitions à ${repHr} bpm contre ${refHr} bpm sur tes comparables ${(refPaceS as number) - averageS > 0 ? `pour ${(refPaceS as number) - averageS} s/km de mieux seulement` : "pour une allure qui n'est pas meilleure"}.`);
@@ -542,8 +551,8 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
   // Repère d'allure quand la cible n'est qu'une FC : l'allure de cette séance, tenue dans la cible.
   const paceHint = hasPace ? "" : ` (repère d'allure : ${pace(averageS)}, celle de cette séance)`;
   const keep = strictlyOnTarget
-    ? `Répétitions à ${pace(averageS)}${shortReps ? " en moyenne" : ""}${hrOnTarget ? ` et ${repHr} bpm,` : ""} dans la cible ${band(target)}${spread != null && !shortReps ? `, ${spread} s/km entre la plus rapide et la plus lente` : ""} : à reproduire.`
-    : shortReps ? (hasPace && averageS >= fast && averageS <= slow ? `Allure moyenne des répétitions à ${pace(averageS)}, dans la cible ${band(target)} : à reproduire.` : null)
+    ? `Répétitions à ${pace(averageS)}${shortReps ? " en moyenne" : ""}${hrOnTarget ? ` et ${repHr} bpm,` : ""} dans la cible ${band(target)}${spread != null && !shortReps ? `, ${spread} s/km entre la plus rapide et la plus lente` : ""}.`
+    : shortReps ? (hasPace && averageS >= fast && averageS <= slow ? `Allure moyenne des répétitions à ${pace(averageS)}, dans la cible ${band(target)}.` : null)
     : !degraded && spread != null ? `Régularité : ${spread} s/km entre la répétition la plus rapide et la plus lente${referenceSpread != null ? `, ${spread < referenceSpread - 2 ? "mieux que" : "comme"} tes comparables (${referenceSpread} s/km)` : ""}.` : null;
 
   const format = `${work.reps} × ${repFormat(work.averageDistanceM, work.averageDurationS)}`;
@@ -602,9 +611,40 @@ export function isRaceLikeEffort(run: { family: string; movingTimeS: number | nu
   return (run.aerobicTrainingEffect ?? 0) >= RACE_LIKE_AEROBIC_EFFECT && (run.family === "long" || (run.family === "steady" && (run.movingTimeS ?? 0) > 60 * 60));
 }
 
+function hardHabitPrescription(input: PrescriptionInput): Prescription {
+  const [easyLow, easyHigh] = hr(2, input.zones);
+  const recent = input.recentContinuous as { runs: number; easy: number };
+  const mainHr = input.metrics.mainHeartRateBpm != null ? Math.round(input.metrics.mainHeartRateBpm) : null;
+  const target: PrescriptionTarget = { label: "endurance facile", paceFastS: null, paceSlowS: null, heartRateLow: easyLow, heartRateHigh: easyHigh, zone: "Z2" };
+  const minutes = input.movingTimeS ? Math.max(20, roundTo(input.movingTimeS / 60, 5)) : null;
+  return {
+    status: "ok",
+    target,
+    goal: null,
+    shouldHave: [`Intensité : ${recent.easy} sortie${recent.easy > 1 ? "s" : ""} facile${recent.easy > 1 ? "s" : ""} sur tes ${recent.runs} dernières courses continues ; celle-ci aussi était au-dessus de l'endurance${mainHr != null ? ` (${mainHr} bpm de moyenne)` : ""}. La plupart de tes sorties doivent être faciles : reste entre ${easyLow} et ${easyHigh} bpm, quitte à ralentir nettement ou à alterner course et marche.`],
+    keep: null,
+    next: { format: minutes ? `${minutes} min faciles` : "footing facile", target, recoveryS: null, cue: `Même durée entre ${easyLow} et ${easyHigh} bpm : ralentis dès que tu dépasses ${easyHigh} bpm, et marche 1 min si la FC ne redescend pas.` },
+  };
+}
+
+/** Au moins 4 courses continues sur 6 semaines, dont moins d'une sur 4 facile ou longue. */
+const HARD_HABIT_MIN_RUNS = 4;
+const HARD_HABIT_MAX_EASY_SHARE = 0.25;
+
+/**
+ * Continu au tempo ou au seuil qui n'est pas une séance voulue mais l'habitude : presque toutes ses courses continues
+ * récentes sont au-dessus de l'endurance (cas fréquent chez un débutant, qui court chaque sortie « à fond »).
+ * Ce n'est pas une qualité à reproduire ni à allonger : la plupart des sorties doivent redevenir faciles.
+ */
+export function everyRunHard(input: Pick<PrescriptionInput, "metrics" | "recentContinuous" | "level">): boolean {
+  const recent = input.recentContinuous;
+  return input.level != null && input.level !== "confirmed" && input.metrics.family === "steady" && input.metrics.structure === "continuous" && recent != null && recent.runs >= HARD_HABIT_MIN_RUNS && recent.easy / recent.runs < HARD_HABIT_MAX_EASY_SHARE;
+}
+
 export function prescribe(input: PrescriptionInput): Prescription {
   const { metrics } = input;
   if (metrics.family === "intervals") return intervalPrescription(input);
+  if (everyRunHard(input)) return hardHabitPrescription(input);
 
   const plan = continuousPlan(metrics.kind, input);
   if (!plan) return { status: "none", reason: "type de séance non pris en charge" };
@@ -655,11 +695,17 @@ export function prescribe(input: PrescriptionInput): Prescription {
     const keep = aboveZ2 != null || mainHr == null || mainHr > target.heartRateHigh
       ? null
       : inTarget
-        ? `FC moyenne à ${mainHr} bpm, dans la cible ${target.heartRateLow}–${target.heartRateHigh} bpm : à reproduire.`
+        ? `FC moyenne à ${mainHr} bpm, dans la cible ${target.heartRateLow}–${target.heartRateHigh} bpm.`
         : `FC moyenne à ${mainHr} bpm, sous la cible ${target.heartRateLow}–${target.heartRateHigh} bpm : sortie très facile${execution.length ? "" : ", rien à corriger"}.`;
-    const nextMinutes = metrics.family === "long" && minutes ? Math.min(120, roundTo(minutes * 1.1, 5)) : minutes;
+    // Sortie longue : +10 % jusqu'à 2 h ; au-delà (préparation marathon), la durée tenue reste le repère, jamais une baisse.
+    const nextMinutes = metrics.family === "long" && minutes ? (minutes >= 120 ? minutes : Math.min(120, roundTo(minutes * 1.1, 5))) : minutes;
     const format = nextMinutes ? `${nextMinutes} min` : "même durée";
-    const cue = `${metrics.family === "long" ? "Sortie longue" : "Endurance"} de ${format} entre ${target.heartRateLow} et ${target.heartRateHigh} bpm${hasPace ? `, soit environ ${band(target)}` : ""} ; la fin aussi facile que le début.`;
+    const title = metrics.family === "long" ? "Sortie longue" : "Endurance";
+    // FC sous la plage : seul le plafond compte en endurance ; l'allure courue convient, on ne pousse pas à accélérer.
+    const below = mainHr != null && mainHr < target.heartRateLow && mainS != null;
+    const cue = below
+      ? `${title} de ${format} sous ${target.heartRateHigh} bpm : ton allure de cette séance (${pace(mainS as number)}) convient tant que la FC reste sous ce plafond.`
+      : `${title} de ${format} entre ${target.heartRateLow} et ${target.heartRateHigh} bpm${hasPace ? `, soit environ ${band(target)}` : ""}.`;
     return { status: "ok", target, goal: null, shouldHave: execution.slice(0, 2), keep, next: { format, target, recoveryS: null, cue } };
   }
 
@@ -677,7 +723,7 @@ export function prescribe(input: PrescriptionInput): Prescription {
   if (hasPace && mainS != null && mainS > (target.paceSlowS as number) + MARGINAL_S && !degraded && !placement) execution.push(`Allure : vise ${band(target)} ; ${pace(mainS)}, c'est sous l'intensité du format.`);
   const shouldHave = prioritize(placement, execution);
   const steadyOk = !degraded && (mainHr == null || mainHr <= target.heartRateHigh);
-  const keep = steadyOk && mainS != null ? `Allure tenue à ${pace(mainS)}${halves == null || halves.fadeSPerKm <= 0 ? " sans perte entre les moitiés" : `, 2e moitié ${halves.fadeSPerKm} s/km plus lente seulement`} : à reproduire.` : null;
+  const keep = steadyOk && mainS != null ? `Allure tenue à ${pace(mainS)}${halves == null || halves.fadeSPerKm <= 0 ? " sans perte entre les moitiés" : `, 2e moitié ${halves.fadeSPerKm} s/km plus lente seulement`}.` : null;
   const format = minutes ? `${minutes} min` : "même durée";
   // Un effort continu au seuil ou au tempo ne se prolonge que jusqu'à une durée utile (au-delà, ce n'est plus ce format).
   const longest = CONTINUOUS_MAX_MIN[metrics.kind] ?? null;

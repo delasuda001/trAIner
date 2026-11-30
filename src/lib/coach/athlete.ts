@@ -6,7 +6,13 @@
  * tutoyé (choix de Bastien, 20 nov. 2026).
  */
 
-export type AthleteForPrompt = { isAdmin: boolean; runsPerWeek12w: number | null };
+export type AthleteForPrompt = { isAdmin: boolean; runsPerWeek12w: number | null; /** Niveau déduit des données ; « confirmé » à défaut. */ level?: "beginner" | "intermediate" | "confirmed" };
+
+const LEVEL_WORDS = {
+  beginner: "d'un coureur qui débute (moins de six mois de course, ou peu de sorties et pas encore de séance structurée)",
+  intermediate: "d'un coureur régulier",
+  confirmed: "d'un coureur expérimenté",
+} as const;
 
 const INTRODUCTIONS = [
   "Tu es le coach de course de Bastien, coureur expérimenté (1 à 2 sorties/semaine).",
@@ -25,7 +31,7 @@ export function systemPromptFor(base: string, athlete: AthleteForPrompt): string
   const intro = INTRODUCTIONS.find((candidate) => base.includes(candidate));
   if (!intro) throw new Error("Consigne du coach : phrase de présentation introuvable, mettre à jour coach/athlete.ts.");
   const guest = base
-    .replace(intro, `Tu es le coach de course à pied d'un coureur expérimenté ${rhythmPhrase(athlete.runsPerWeek12w)}. Tu le tutoies.`);
+    .replace(intro, `Tu es le coach de course à pied ${LEVEL_WORDS[athlete.level ?? "confirmed"]} ${rhythmPhrase(athlete.runsPerWeek12w)}. Tu le tutoies.`);
   return guest;
 }
 

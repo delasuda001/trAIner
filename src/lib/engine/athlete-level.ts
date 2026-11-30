@@ -22,6 +22,9 @@ export type LevelAssessment = {
 };
 
 const QUALITY_FAMILIES = new Set(["intervals", "steady"]);
+/** Au moins 6 séances structurées et 20 km par semaine sur 12 semaines : un coureur entraîné, même avec peu d'historique. */
+const STRUCTURED_SESSIONS_12W = 6;
+const STRUCTURED_KM_PER_WEEK = 20;
 
 export function detectLevel(runs: LevelRun[], today: string): LevelAssessment {
   const past = runs.filter((run) => run.localDate <= today);
@@ -34,7 +37,9 @@ export function detectLevel(runs: LevelRun[], today: string): LevelAssessment {
   const kmPerWeek12w = Math.round((recent.reduce((sum, run) => sum + (run.distanceM ?? 0), 0) / 1000 / 12) * 10) / 10;
   const signals = { historyWeeks, activeMonths12, runs12m: year.length, quality12w, kmPerWeek12w };
 
-  if (historyWeeks < 26 || (year.length < 25 && quality12w === 0)) {
+  // Historique court mais séances structurées et volume réguliers (montre récente d'un coureur déjà entraîné) : pas débutant.
+  const trainedNewWatch = quality12w >= STRUCTURED_SESSIONS_12W && kmPerWeek12w >= STRUCTURED_KM_PER_WEEK;
+  if ((historyWeeks < 26 && !trainedNewWatch) || (year.length < 25 && quality12w === 0)) {
     return { level: "beginner", signals, reason: historyWeeks < 26 ? `Tu cours depuis ${Math.max(1, historyWeeks)} semaine${historyWeeks > 1 ? "s" : ""} : on met en avant la régularité et le prochain palier.` : "Peu de sorties sur l'année et pas encore de séance structurée : on met en avant la régularité et le prochain palier." };
   }
   if (activeMonths12 >= 9 && (quality12w >= 3 || kmPerWeek12w >= 30)) {

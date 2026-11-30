@@ -73,3 +73,48 @@ export function readDynamics(metrics: ActivityMetrics, deltas: ComparisonDeltas)
 
   return lines;
 }
+
+/**
+ * Foulée face aux repères courants (jauges de couleur des montres Garmin, propres à la course à allure facile) :
+ * seulement quand une valeur sort nettement de la plage habituelle des coureurs réguliers, pour qu'un coach puisse
+ * dire franchement « ta cadence est basse » au lieu de ne comparer qu'au coureur lui-même. Ce n'est pas une norme
+ * imposée : la cible proposée est progressive et personnelle (+5 % de cadence), jamais un chiffre universel.
+ * Sorties continues faciles ou longues uniquement (la cadence monte avec la vitesse : un fractionné ne se juge pas ainsi).
+ */
+const LOW_CADENCE_SPM = 155;
+const LONG_GCT_MS = 285;
+const HIGH_VERTICAL_RATIO_PCT = 9;
+
+export function strideAgainstReferences(metrics: ActivityMetrics): string[] {
+  const dynamics = metrics.dynamics;
+  if (!dynamics || dynamics.basis !== "running" || metrics.structure !== "continuous" || (metrics.family !== "easy" && metrics.family !== "long")) return [];
+  // La cadence décide : à allure lente, un contact au sol long ou un ratio vertical haut seuls sont courants et ne
+  // disent pas grand-chose ; ils ne viennent qu'en appui d'une cadence basse (foulée trop longue, posée devant).
+  const cadence = dynamics.cadenceSpm;
+  if (cadence == null || cadence >= LOW_CADENCE_SPM) return [];
+  const lines = [`Cadence ${cadence} pas/min : basse face aux repères courants en endurance (160 à 180 pas/min chez la plupart des coureurs réguliers) ; foulée sans doute trop longue, posée devant le corps. Cible progressive : ${Math.round(cadence * 1.05)} pas/min (+5 %), à allure égale, en raccourcissant le pas.`];
+  if (dynamics.groundContactMs != null && dynamics.groundContactMs >= LONG_GCT_MS) {
+    lines.push(`Contact au sol ${dynamics.groundContactMs} ms : long face aux repères de la montre (moins de 270 ms chez la plupart des coureurs réguliers), ce qui va avec un pas trop long.`);
+  }
+  if (dynamics.verticalRatioPct != null && dynamics.verticalRatioPct >= HIGH_VERTICAL_RATIO_PCT) {
+    lines.push(`Ratio vertical ${formatNumber(dynamics.verticalRatioPct, 1)} % : haut face aux repères de la montre (moins de 8,6 % chez la plupart des coureurs réguliers) ; une part de l'effort part en hauteur.`);
+  }
+  return lines;
+}
+
+/** Équilibre gauche/droite nettement décentré (au-delà de 2,5 points de 50 %) sur une sortie facile ou longue. */
+const BALANCE_REFERENCE_PT = 2.5;
+
+/**
+ * Foulée face aux repères courants, ensemble : cadence (et ce qui l'accompagne), puis équilibre gauche/droite.
+ * L'équilibre est un fait de foulée à suivre, jamais un signe de blessure ; la piste proposée est du renforcement.
+ */
+export function strideReferenceLines(metrics: ActivityMetrics): string[] {
+  const lines = strideAgainstReferences(metrics);
+  const dynamics = metrics.dynamics;
+  const balance = dynamics?.groundContactBalancePct ?? null;
+  if (balance != null && dynamics?.basis === "running" && metrics.structure === "continuous" && (metrics.family === "easy" || metrics.family === "long") && Math.abs(balance - 50) >= BALANCE_REFERENCE_PT) {
+    lines.push(`Équilibre gauche/droite du contact au sol : ${balanceText(balance)}, nettement décentré (la plupart des coureurs restent entre 49 et 51 %). Un fait à suivre ; du renforcement une jambe à la fois (fentes, squats sur une jambe, montées sur pointes) aide à le rééquilibrer.`);
+  }
+  return lines;
+}

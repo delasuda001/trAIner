@@ -1,7 +1,8 @@
-import { dynamicsTrend, type DynamicsTrend } from "@/lib/engine/dynamics-trend";
-import { strideFatigue } from "@/lib/engine/side-work";
 import "server-only";
 
+import { dynamicsTrend, type DynamicsTrend } from "@/lib/engine/dynamics-trend";
+import { strideAgainstReferences } from "@/lib/engine/dynamics-reading";
+import { strideFatigue } from "@/lib/engine/side-work";
 import { addDays, daysBetween, localDate, startOfIsoWeek } from "@/lib/dates";
 import { createActivityRepository } from "@/lib/db/repositories/activity-repository";
 import { createAppStateRepository } from "@/lib/db/repositories/app-state-repository";
@@ -15,7 +16,7 @@ import { readWeekConstraint } from "./week-constraint";
 import { readSessionChoice } from "./session-choice";
 import type { WeekConstraint } from "@/lib/engine/suggestion";
 import { calendarZone, trainingCalendar, type TrainingCalendar } from "@/lib/engine/calendar";
-import { detectLevel, type LevelAssessment } from "@/lib/engine/athlete-level";
+import { detectLevel, type AthleteLevel, type LevelAssessment } from "@/lib/engine/athlete-level";
 import { goalPages, type GoalPage } from "@/lib/engine/goal-pages";
 import { DECLARED_RUNS_KEY, declaredRunsSchema, type DeclaredRun } from "@/lib/declared-runs";
 import { computeProgression, easyRunHeartRates, historicalEstimate, historyEntries, personalReferenceHeartRate, type Progression } from "@/lib/engine/progression";
@@ -23,7 +24,7 @@ import { assessRecovery, type RecoverySignals } from "@/lib/engine/recovery";
 import { runningRhythm, type Rhythm } from "@/lib/engine/rhythm";
 import { median, present } from "@/lib/engine/stats";
 import { comparableReference, goalMarker, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
-import { strideWorkReason, suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
+import { detectComeback, strideWorkReason, suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
 import { estimateThreshold, type ThresholdEstimate } from "@/lib/engine/threshold";
 import type { EasySample } from "@/lib/engine/easy-pace";
 import { AVERAGE_WINDOW_WEEKS, goalGap, longRunBenchmarkKm, nextLongRunKm, primaryGap, structuralLever, type GoalGap } from "@/lib/engine/goal-gap";
@@ -199,6 +200,8 @@ export type SessionContext = {
   recovery: RecoverySignals;
   /** Rythme habituel du coureur avant la séance (12 semaines) : règles de placement et de charge. */
   rhythm: Rhythm;
+  /** Niveau déduit des données jusqu'à la séance (présentation du coureur au coach). */
+  level: AthleteLevel;
 };
 
 function sessionContext(current: AnalyzedRun, context: Context): SessionContext {
@@ -230,6 +233,7 @@ function sessionContext(current: AnalyzedRun, context: Context): SessionContext 
     daysSincePreviousRun: previous ? daysBetween(previous.localDate, date) : null,
     recovery,
     rhythm,
+    level: detectLevel(previousRuns.concat(current).map((run) => ({ localDate: run.localDate, distanceM: run.distanceM, family: run.metrics.family })), date).level,
   };
 }
 
@@ -306,6 +310,11 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     movingTimeS: current.movingTimeS,
     aerobicTrainingEffect: current.row.aerobicTrainingEffect,
     weeklyRunMinutes: history.filter((run) => run.localDate >= addDays(current.localDate, -28)).reduce((sum, run) => sum + (run.movingTimeS ?? 0), 0) / 60 / 4,
+    level: sessionCtx.level,
+    recentContinuous: (() => {
+      const continuous = history.concat(current).filter((run) => run.localDate >= addDays(current.localDate, -42) && run.metrics.structure === "continuous");
+      return { runs: continuous.length, easy: continuous.filter((run) => run.metrics.family === "easy" || run.metrics.family === "long").length };
+    })(),
     raceTargets: context.goal?.raceTargets ?? [],
     efforts: recentEfforts(history, current.localDate),
     reference: comparableReference(deltas),
@@ -457,11 +466,13 @@ function computeOutlook(context: Context, options: { historical?: boolean } = {}
   const beginner = detectLevel(runs.map((run) => ({ localDate: run.localDate, distanceM: run.distanceM, family: run.metrics.family })), today).level === "beginner";
   const strideWork = strideWorkReason({
     strideFatigueSessions: recentRuns.filter((run) => strideFatigue(run.metrics).length > 0).length,
+    lowCadenceSessions: recentRuns.filter((run) => strideAgainstReferences(run.metrics).some((line) => line.startsWith("Cadence"))).length,
     trendDecline: dynamicsTrend(runs, today)?.declining ?? false,
     goalText: goal ? `${goal.title} ${goal.note}` : "",
   });
   const suggestion = suggestNextSession({
     strideWork,
+    comeback: detectComeback(runs.filter((run) => run.localDate <= today).map((run) => run.localDate), today),
     beginner,
     today,
     runs: runs.filter((run) => run.localDate >= addDays(today, -60)).map((run) => ({ localDate: run.localDate, kind: run.metrics.kind, family: run.metrics.family, movingTimeS: run.movingTimeS, aerobicTrainingEffect: run.row.aerobicTrainingEffect, title: sessionTitle(run.metrics), distanceM: run.distanceM })),
