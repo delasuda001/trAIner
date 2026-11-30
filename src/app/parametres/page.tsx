@@ -67,12 +67,13 @@ export default async function SettingsPage() {
 }
 
 /** Sur téléphone, le thème et la déconnexion quittent l'en-tête et vivent ici. */
-function AccountRow({ name }: { name: string }) {
+/** `viewing` : Bastien regarde l'espace d'un invité ; la déconnexion le déconnecterait lui, on propose le retour. */
+function AccountRow({ name, viewing = false }: { name: string; viewing?: boolean }) {
   return (
     <section className="card mobile-only" style={{ marginBottom: 16 }}>
       <div className="row-between">
         <span>Connecté : <strong>{name}</strong></span>
-        <span className="row" style={{ gap: 8 }}><ThemeToggle /><LogoutButton name={name} label="Se déconnecter" /></span>
+        <span className="row" style={{ gap: 8 }}><ThemeToggle />{viewing ? <a className="btn" href="/api/view-as">Revenir à mon compte</a> : <LogoutButton name={name} label="Se déconnecter" />}</span>
       </div>
     </section>
   );
@@ -165,7 +166,7 @@ function renderGuest(member: Member) {
           <p className="page-sub">Tes chiffres sont toujours calculés ; le coach, lui, partage l&apos;abonnement de Bastien.</p>
         </div>
       </div>
-      <AccountRow name={member.name} />
+      <AccountRow name={member.name} viewing={member.viewer != null} />
       <GroupMemory scope="invite" />
       <div className="settings-groups">
         <SettingsGroup id="espace" title="Ton espace" note="le coach et l'affichage du tableau de bord" icon={SlidersHorizontal} accent="pink" open>
@@ -190,7 +191,7 @@ function renderGuest(member: Member) {
             <MyDevices devices={devices} />
             <div className="other-device">
               <div className="fact-label">Ouvrir Sillage sur un autre appareil</div>
-              <p className="small" style={{ margin: "4px 0 0" }}>Va sur {address ? <strong className="mono">{address.replace(/^https?:\/\//, "")}</strong> : "la même adresse"}, puis entre ton prénom <strong>{member.name}</strong> et ton code {record?.guestCode ? <strong className="mono">{record.guestCode}</strong> : "(demande-le à Bastien)"}. Une seule fois par appareil.</p>
+              <p className="small" style={{ margin: "4px 0 0" }}>Va sur {address ? <strong className="mono">{address.replace(/^https?:\/\//, "")}</strong> : "la même adresse"}, puis entre ton prénom <strong>{member.name}</strong> et ton code {member.viewer ? "(masqué pendant « voir comme »)" : record?.guestCode ? <strong className="mono">{record.guestCode}</strong> : "(demande-le à Bastien)"}. Une seule fois par appareil.</p>
             </div>
             <p className="muted small" style={{ marginTop: 10 }}>Un appareil perdu ? Déconnecte-le ici, ou préviens Bastien. <Link href="/bienvenue">Revoir l&apos;accueil du test</Link></p>
           </section>
@@ -259,7 +260,7 @@ async function renderAdmin(member: Member) {
               {windows.length ? (
                 <div className="facts" style={{ marginTop: 10 }}>
                   {windows.filter((window) => !window.resetsAt || new Date(window.resetsAt) > now).map((window) => (
-                    <Fact key={window.window ?? "inconnue"} label={`${WINDOW_LABELS[window.window ?? ""] ?? window.window ?? "fenêtre"}`} value={`${window.utilization != null ? `${Math.round(window.utilization * (window.utilization <= 1 ? 100 : 1))} %` : window.status === "rejected" ? "limite atteinte" : window.status === "allowed_warning" ? "proche de la limite" : "—"}${window.resetsAt ? ` · remise à zéro ${generatedAtLabel(window.resetsAt)}` : ""}`} />
+                    <Fact key={window.window ?? "inconnue"} label={`${WINDOW_LABELS[window.window ?? ""] ?? window.window ?? "fenêtre"}`} value={`${window.utilization != null ? `${Math.round(window.utilization * (window.utilization <= 1 ? 100 : 1))} %` : window.status === "rejected" ? "limite atteinte" : window.status === "allowed_warning" ? "proche de la limite" : "—"}`} sub={window.resetsAt ? `remise à zéro ${generatedAtLabel(window.resetsAt)}` : undefined} />
                   ))}
                 </div>
               ) : (

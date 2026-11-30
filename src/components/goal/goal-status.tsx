@@ -53,7 +53,7 @@ function GapView({ gap, compact }: { gap: GoalGap | null; compact: boolean }) {
       ) : <div className="goal-gap-action"><Say tu={gap.summary} /></div>}
       {compact ? null : (
         <table className="goal-gap-table">
-          <thead><tr><th>Levier (8 dernières semaines)</th><th><Say tu="Toi" vous="Vous" /></th><th>Repère</th></tr></thead>
+          <thead><tr><th>Levier (semaines récentes)</th><th><Say tu="Toi" vous="Vous" /></th><th>Repère</th></tr></thead>
           <tbody>
             {gap.levers.map((lever) => (
               <tr key={lever.key} className={lever.met ? "met" : lever.key === gap.main ? "main" : ""}>

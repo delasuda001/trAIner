@@ -98,7 +98,7 @@ export function WeeklyVolumeChart({ weeks }: { weeks: Array<{ weekStart: string;
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap="26%">
           <CartesianGrid vertical={false} stroke="var(--sl-grid)" />
-          <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: "var(--sl-border)", strokeWidth: 1.5 }} interval="preserveStartEnd" />
+          <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: "var(--sl-border)", strokeWidth: 1.5 }} interval="preserveStartEnd" minTickGap={18} />
           <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={46} tickFormatter={(value: number) => `${value} km`} />
           <Tooltip {...tip.props} cursor={{ fill: "var(--sl-surface-2)" }} content={({ active, payload }) => {
             if (!active || !payload?.[0]) return null;

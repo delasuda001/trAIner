@@ -391,7 +391,8 @@ table.data td.bar-cell { width: 35%; min-width: 120px; }
 .create-guest .field { flex: 1 1 220px; }
 .access-switch { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: var(--sl-stroke) solid var(--sl-border); border-radius: var(--sl-radius-sm); }
 .access-switch.is-off { border-color: var(--sl-orange); }
-.text-warning { color: var(--sl-orange); }
+/* L'orange seul est trop pâle pour du texte sur crème : souligné orange, encre normale. */
+.text-warning { color: var(--sl-ink); text-decoration: underline 2px var(--sl-orange); text-underline-offset: 3px; }
 @media (max-width: 760px) { .profile-grid { grid-template-columns: 1fr; } }
 /* Retours des testeurs */
 .feedback-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 6px; border: var(--sl-stroke) solid var(--sl-ink); background: var(--sl-paper); color: var(--sl-ink); border-radius: var(--sl-radius-pill); padding: 9px 14px; font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; box-shadow: 3px 3px 0 var(--sl-pink); }
@@ -648,7 +649,7 @@ mark.key-reco { background: var(--sl-yellow); color: var(--fixed-ink); font-weig
 .lever-bars { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 10px; }
 .lever-label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 4px; }
 .lever-bars li.main .lever-label > span:first-child { font-weight: 800; }
-.lever-bars li.main .lever-label > span:first-child::after { content: " · à travailler"; color: var(--sl-pink); font-weight: 700; font-size: 12px; }
+.lever-bars li.main .lever-label > span:first-child::after { content: " · à travailler"; color: var(--sl-ink-muted); font-weight: 700; font-size: 12px; }
 .lever-track { height: 14px; border: var(--sl-stroke) solid var(--sl-ink); border-radius: var(--sl-radius-pill); background: var(--sl-surface); overflow: hidden; }
 .lever-fill { display: block; height: 100%; border-right: var(--sl-stroke) solid var(--sl-ink); }
 .essential-action { margin: 0 0 10px; font-size: 14px; }
@@ -990,7 +991,7 @@ button.next-after.pressing { transform: scale(0.98); }
   .kudos-ring circle { animation: none; stroke-dashoffset: 0; }
 }
 /* « Voir comme » un invité : bandeau collé en haut, au-dessus de l'en-tête. */
-.view-as-banner { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px 12px; font-size: 13px; background: var(--sl-blue); color: #FFFFFF; border-bottom: 2px solid var(--fixed-ink, #15151e); }
+.view-as-banner { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px 12px; font-size: 13px; background: var(--sl-blue); color: var(--fixed-ink, #15151e); border-bottom: 2px solid var(--fixed-ink, #15151e); }
 .view-as-banner strong { font-family: var(--font-display); font-weight: 800; }
 .view-as-back { font-weight: 800; color: #FFFFFF; background: var(--fixed-ink, #15151e); padding: 3px 10px; border-radius: 999px; text-decoration: none; }
 html[data-view-as] .topbar { top: 37px; }
@@ -1026,3 +1027,5 @@ html[data-view-as] .topbar { top: 37px; }
 .morph-card .pill { color: var(--fixed-ink, #15151e); border-color: var(--fixed-ink, #15151e); background: transparent; }
 .morph-card .pill.pill-strong { background: var(--fixed-ink, #15151e); color: #FFFFFF; }
 .morph-card .sheet-close, .morph-card .card-eyebrow, .morph-card .coach-tag { color: var(--fixed-ink, #15151e); }
+/* Le bouton « Un retour ? » flotte en bas à droite : de la place sous le dernier contenu pour qu'il ne le cache pas. */
+@media (min-width: 701px) { body { padding-bottom: 56px; } }

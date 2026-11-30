@@ -95,7 +95,8 @@ export function SuggestionCard({ dashboard, coach, plain = false }: { dashboard:
             {primary.type !== "endurance" && primary.type !== "long" ? <p className="structure">{primary.structure}</p> : null}
             <div className="coach-lines">
               <p className="coach-line"><span className="coach-tag">Pourquoi</span><span><CoachText text={ready ? ready.suggestionWhy : suggestion.reason} /></span></p>
-              <p className="coach-line card-more"><span className="coach-tag">Comment</span><span><CoachText text={ready ? ready.executionTip : primary.structure} /></span></p>
+              {/* Sans conseil du coach, le déroulé est déjà affiché au-dessus (sauf endurance et longue) : pas de doublon. */}
+              {ready || primary.type === "endurance" || primary.type === "long" ? <p className="coach-line card-more"><span className="coach-tag">Comment</span><span><CoachText text={ready ? ready.executionTip : primary.structure} /></span></p> : null}
             </div>
           </>
         );
@@ -305,7 +306,8 @@ export function IntensityCard({ dashboard }: { dashboard: Dashboard }) {
   // moyenne, tirée par l'échauffement et les récupérations, le ferait passer pour une endurance.
   const intensity = dashboard.load.sessionIntensity28d ?? null;
   const weeks = dashboard.load.weeks.slice(-8);
-  const totals = weeks.reduce((sum, week) => sum.map((value, index) => value + (week.sessionMinutes?.[index] ?? 0)), [0, 0, 0, 0, 0]);
+  // La barre et le texte portent sur les mêmes 4 semaines que la répartition calculée ; le graphique montre les 8.
+  const totals = weeks.slice(-4).reduce((sum, week) => sum.map((value, index) => value + (week.sessionMinutes?.[index] ?? 0)), [0, 0, 0, 0, 0]);
   const totalMinutes = totals.reduce((sum, value) => sum + value, 0);
   return (
     <section className="card" style={{ ["--shadow-color" as string]: "var(--sl-pink)" }}>
@@ -315,7 +317,7 @@ export function IntensityCard({ dashboard }: { dashboard: Dashboard }) {
       </div>
       {intensity && totalMinutes > 0 ? (
         <>
-          <div className="split-bar" aria-label="Répartition sur 8 semaines">
+          <div className="split-bar" aria-label="Répartition sur 4 semaines">
             {totals.map((minutes, index) => (minutes > 0 ? <span key={index} title={`${ZONE_NAMES[(index + 1) as Zone]} : ${minutes} min`} style={{ width: `${(minutes / totalMinutes) * 100}%`, background: zoneColor((index + 1) as Zone) }} /> : null))}
           </div>
           <p className="small" style={{ marginTop: 8 }}>

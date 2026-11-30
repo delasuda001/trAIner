@@ -3,7 +3,7 @@
  * les chiffres que Claude peut citer sont exactement ceux affichés à l'écran.
  */
 
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 export function secondsPerKm(speedMps: number): number {
   return 1000 / speedMps;
