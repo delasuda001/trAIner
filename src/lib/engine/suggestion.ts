@@ -155,7 +155,24 @@ export type SuggestionInput = {
    * (accélérations, fartlek, footing progressif), l'autre un peu plus longue, toujours facile.
    */
   beginner?: boolean;
+  /**
+   * Foulée à travailler (cf. `strideWorkReason`) : la raison en clair, ou null. Ajoute aux plans B/C une option
+   * avec gammes et lignes droites (footing) ou des côtes courtes axées sur la foulée (qualité).
+   */
+  strideWork?: string | null;
 };
+
+/**
+ * La foulée mérite des gammes quand les données le montrent : au moins 2 séances des 6 dernières semaines où elle
+ * se dégrade en fin d'effort, une tendance de foulée en recul, ou un objectif qui parle de dynamique, de foulée ou de
+ * cadence. Renvoie la raison en clair (pour la note de l'option), sinon null.
+ */
+export function strideWorkReason(input: { strideFatigueSessions: number; trendDecline: boolean; goalText: string }): string | null {
+  if (input.strideFatigueSessions >= 2) return `ta foulée s'est dégradée en fin d'effort sur ${input.strideFatigueSessions} séances ces 6 dernières semaines`;
+  if (input.trendDecline) return "ta foulée recule sur tes sorties faciles ces dernières semaines";
+  if (/dynamique|foul[ée]e|cadence|technique de course/i.test(input.goalText)) return "ton objectif parle de ta foulée";
+  return null;
+}
 
 export type WeekConstraint = { weekStart: string; runsThisWeek: number | null; /** 0 = lundi … 6 = dimanche. */ unavailableDays: number[] };
 
@@ -586,9 +603,15 @@ export function sessionOptions(primary: SuggestedSession, input: SuggestionInput
   const minutes = primary.durationMin;
   const easy = easyTarget(input);
   const hrOnly = (target: SessionTarget | null): SessionTarget | null => (target ? { ...target, paceFastMps: null, paceSlowMps: null } : null);
+  const stride = input.strideWork ?? null;
   if (primary.type === "endurance" || primary.type === "recovery_run") {
     const bike = roundTo5(minutes * 1.4);
+    const drillsRun = Math.max(25, roundTo5(minutes - 10));
     return [
+      // Foulée à travailler : le même footing, un peu plus court, suivi de gammes et de lignes droites (en premier : le plus proche du plan A).
+      ...(stride && primary.type === "endurance"
+        ? [{ key: "footing_gammes", role: "aerobic" as const, benefit: 0.9, running: true, type: primary.type, title: `Footing + gammes : ${drillsRun} min + 15 min`, durationMin: drillsRun + 15, target: easy, structure: `${drillsRun} min faciles, puis 10 min de gammes (talons-fesses, montées de genoux, foulées bondissantes, 2 × 30 m chacune) et 6 lignes droites de 80 m relâchées, cadence vive, retour en marchant.`, note: `Même sortie facile, avec un travail de foulée : ${stride}.` }]
+        : []),
       { key: "velo", role: "aerobic", benefit: 0.7, running: false, type: primary.type, title: `Vélo ou elliptique : ${bike} min`, durationMin: bike, target: hrOnly(easy), structure: `${bike} min en continu dans la même plage de FC, cadence souple.`, note: "Garde l'aérobie et ménage les jambes ; ne compte pas comme une sortie de course." },
     ];
   }
@@ -609,7 +632,7 @@ export function sessionOptions(primary: SuggestedSession, input: SuggestionInput
   if (primary.type === "vo2max") {
     const short = sharedTarget(input, "intervals_vo2", 60, "Z5");
     return [
-      { key: "cotes", role: "intensity", benefit: 0.8, running: true, type: "vo2max", title: "Côtes : 8 × 1 min", durationMin: 45, target: hrOnly(primary.target), structure: "15 min d'échauffement, 8 × 1 min en côte (pente de 4 à 6 %) à effort soutenu, retour en trottinant, 10 min de retour au calme. En côte, c'est l'effort qui compte : la dernière doit être aussi bonne que la première.", note: "Même travail cardio, plus de force, moins d'impact sur les jambes." },
+      { key: "cotes", role: "intensity", benefit: 0.8, running: true, type: "vo2max", title: "Côtes : 8 × 1 min", durationMin: 45, target: hrOnly(primary.target), structure: `15 min d'échauffement${stride ? " avec 5 min de gammes (montées de genoux, foulées bondissantes)" : ""}, 8 × 1 min en côte (pente de 4 à 6 %) à effort soutenu, retour en trottinant, 10 min de retour au calme. En côte, c'est l'effort qui compte : la dernière doit être aussi bonne que la première${stride ? " ; pousse loin derrière, genou haut, pas court et rapide" : ""}.`, note: stride ? `Même travail cardio, plus de force et de poussée pour la foulée (${stride}), moins d'impact.` : "Même travail cardio, plus de force, moins d'impact sur les jambes." },
       { key: "fartlek_vo2", role: "intensity", benefit: 0.75, running: true, type: "vo2max", title: "Fartlek : 10 × 1 min / 1 min", durationMin: 45, target: short, structure: `15 min d'échauffement, 10 × 1 min vite et 1 min en trottinant, 10 min de retour au calme.${pacingCue(short, 1)}`, note: "Plus ludique et plus court par effort : un peu moins de temps près de la VO2max." },
     ];
   }

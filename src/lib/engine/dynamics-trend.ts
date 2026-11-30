@@ -17,6 +17,8 @@ export type DynamicsTrend = {
   previous: { runs: number; paceS: number; values: TrendValues };
   /** Écarts qui ressortent, en clair ; vide si rien ne bouge (le coach n'en parle pas). */
   lines: string[];
+  /** Au moins un indicateur recule (cadence plus basse, contact plus long, ratio vertical ou puissance plus hauts, équilibre plus décentré). */
+  declining: boolean;
 };
 
 type TrendValues = { cadenceSpm: number | null; groundContactMs: number | null; verticalRatioPct: number | null; groundContactBalancePct: number | null; powerPerSpeed: number | null };
@@ -54,11 +56,17 @@ export function dynamicsTrend(runs: TrendRun[], today: string): DynamicsTrend | 
   const a = { runs: previous.length, paceS: paceOf(previous), values: valuesOf(previous) };
   const b = { runs: recent.length, paceS: paceOf(recent), values: valuesOf(recent) };
   const lines: string[] = [];
+  let declining = false;
   const paceGap = b.paceS - a.paceS;
   if (Math.abs(paceGap) <= MAX_PACE_GAP_S) {
     const pace = `allure comparable (${formatPace(1000 / a.paceS)} puis ${formatPace(1000 / b.paceS)})`;
     const { cadenceSpm: c0, groundContactMs: g0, verticalRatioPct: v0, groundContactBalancePct: l0, powerPerSpeed: p0 } = a.values;
     const { cadenceSpm: c1, groundContactMs: g1, verticalRatioPct: v1, groundContactBalancePct: l1, powerPerSpeed: p1 } = b.values;
+    if (c0 != null && c1 != null && c0 - c1 >= CADENCE_SPM) declining = true;
+    if (g0 != null && g1 != null && g1 - g0 >= GCT_MS) declining = true;
+    if (v0 != null && v1 != null && v1 - v0 >= VERTICAL_RATIO_PT) declining = true;
+    if (l0 != null && l1 != null && Math.abs(l1 - l0) >= BALANCE_PT && Math.abs(l1 - 50) > Math.abs(l0 - 50)) declining = true;
+    if (p0 != null && p1 != null && p0 > 0 && (p1 - p0) / p0 >= POWER_PCT / 100) declining = true;
     if (c0 != null && c1 != null && Math.abs(c1 - c0) >= CADENCE_SPM) lines.push(`Cadence ${Math.round(c0)} puis ${Math.round(c1)} pas/min sur tes sorties faciles, à ${pace}.`);
     if (g0 != null && g1 != null && Math.abs(g1 - g0) >= GCT_MS) lines.push(`Contact au sol ${Math.round(g0)} puis ${Math.round(g1)} ms sur tes sorties faciles, à ${pace} : ${g1 < g0 ? "foulée plus réactive" : "foulée moins réactive"}.`);
     if (v0 != null && v1 != null && Math.abs(v1 - v0) >= VERTICAL_RATIO_PT) lines.push(`Ratio vertical ${formatNumber(v0, 1)} puis ${formatNumber(v1, 1)} % sur tes sorties faciles, à ${pace} : ${v1 < v0 ? "moins d'énergie perdue en hauteur" : "plus d'énergie perdue en hauteur"}.`);
@@ -69,5 +77,5 @@ export function dynamicsTrend(runs: TrendRun[], today: string): DynamicsTrend | 
     }
   }
   const rounded = (values: TrendValues): TrendValues => ({ cadenceSpm: values.cadenceSpm == null ? null : round(values.cadenceSpm, 0), groundContactMs: values.groundContactMs == null ? null : round(values.groundContactMs, 0), verticalRatioPct: values.verticalRatioPct == null ? null : round(values.verticalRatioPct, 1), groundContactBalancePct: values.groundContactBalancePct == null ? null : round(values.groundContactBalancePct, 1), powerPerSpeed: values.powerPerSpeed == null ? null : round(values.powerPerSpeed, 1) });
-  return { previous: { ...a, values: rounded(a.values) }, recent: { ...b, values: rounded(b.values) }, lines };
+  return { previous: { ...a, values: rounded(a.values) }, recent: { ...b, values: rounded(b.values) }, lines, declining };
 }

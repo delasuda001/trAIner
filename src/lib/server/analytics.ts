@@ -1,4 +1,5 @@
 import { dynamicsTrend, type DynamicsTrend } from "@/lib/engine/dynamics-trend";
+import { strideFatigue } from "@/lib/engine/side-work";
 import "server-only";
 
 import { addDays, daysBetween, localDate, startOfIsoWeek } from "@/lib/dates";
@@ -22,7 +23,7 @@ import { assessRecovery, type RecoverySignals } from "@/lib/engine/recovery";
 import { runningRhythm, type Rhythm } from "@/lib/engine/rhythm";
 import { median, present } from "@/lib/engine/stats";
 import { comparableReference, goalMarker, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
-import { suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
+import { strideWorkReason, suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
 import { estimateThreshold, type ThresholdEstimate } from "@/lib/engine/threshold";
 import type { EasySample } from "@/lib/engine/easy-pace";
 import { AVERAGE_WINDOW_WEEKS, goalGap, longRunBenchmarkKm, nextLongRunKm, primaryGap, structuralLever, type GoalGap } from "@/lib/engine/goal-gap";
@@ -454,7 +455,13 @@ function computeOutlook(context: Context, options: { historical?: boolean } = {}
   const recentPerBeat = present(recentRuns.map((run) => (run.metrics.aerobic && (run.metrics.family === "easy" || run.metrics.family === "long") ? run.metrics.aerobic.speedPerBeat : null)));
   const goal = context.goal;
   const beginner = detectLevel(runs.map((run) => ({ localDate: run.localDate, distanceM: run.distanceM, family: run.metrics.family })), today).level === "beginner";
+  const strideWork = strideWorkReason({
+    strideFatigueSessions: recentRuns.filter((run) => strideFatigue(run.metrics).length > 0).length,
+    trendDecline: dynamicsTrend(runs, today)?.declining ?? false,
+    goalText: goal ? `${goal.title} ${goal.note}` : "",
+  });
   const suggestion = suggestNextSession({
+    strideWork,
     beginner,
     today,
     runs: runs.filter((run) => run.localDate >= addDays(today, -60)).map((run) => ({ localDate: run.localDate, kind: run.metrics.kind, family: run.metrics.family, movingTimeS: run.movingTimeS, aerobicTrainingEffect: run.row.aerobicTrainingEffect, title: sessionTitle(run.metrics), distanceM: run.distanceM })),

@@ -3,7 +3,7 @@ import { addDays } from "@/lib/dates";
 import type { HeartRateZones } from "@/lib/source/types";
 import type { LoadSummary } from "./load";
 import type { RecoverySignals } from "./recovery";
-import { pacingCue, suggestNextSession, type SuggestionInput, type SuggestionRun } from "./suggestion";
+import { pacingCue, strideWorkReason, suggestNextSession, type SuggestionInput, type SuggestionRun } from "./suggestion";
 
 const today = "2026-11-15";
 const zones: HeartRateZones = { floors: [110, 128, 149, 159, 167], maxHeartRateBpm: 189, lactateThresholdHeartRateBpm: 169, method: "LACTATE_THRESHOLD" };
@@ -311,5 +311,18 @@ describe("plans B et C", () => {
     expect(bike.chosen).toBe("velo");
     expect(bike.then).not.toBeNull();
     expect(suggestNextSession(input(runs, { chosenOption: "inconnue" })).chosen).toBeNull();
+  });
+
+  it("foulée à travailler (données) : footing + gammes en premier, côtes orientées foulée ; sinon rien de plus", () => {
+    const runs = [run(9, "intervals_vo2", "intervals"), run(2, "intervals_threshold", "intervals")];
+    const reason = strideWorkReason({ strideFatigueSessions: 2, trendDecline: false, goalText: "" });
+    expect(reason).toContain("2 séances");
+    const withStride = suggestNextSession(input(runs, { strideWork: reason }));
+    expect(withStride.options.map((option) => option.key)).toEqual(["footing_gammes", "velo"]);
+    expect(withStride.options[0].running).toBe(true);
+    expect(withStride.options[0].note).toContain("2 séances");
+    expect(strideWorkReason({ strideFatigueSessions: 1, trendDecline: false, goalText: "5 km sub 19" })).toBeNull();
+    expect(strideWorkReason({ strideFatigueSessions: 0, trendDecline: true, goalText: "" })).toContain("recule");
+    expect(strideWorkReason({ strideFatigueSessions: 0, trendDecline: false, goalText: "améliorer ma dynamique de course" })).toContain("objectif");
   });
 });
