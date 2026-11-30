@@ -797,3 +797,11 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
 - `promote` ignore aussi `tsconfig.json` (réécrit par chaque build, comme `next-env.d.ts`).
 
 - (26 nov., 3 h 50 Toronto) Plans B/C OUVERTS EN PROD à la demande de Bastien (`RELEASED` dans `lib/env/environment.ts`).
+
+## Lot du 30 nov. (branche `claude/project-thread-je5e2z`, PRÊT, promotion à lancer par Bastien)
+
+- Audits en parallèle (consignes, bugs, visuels) ; corrigés : dérive « pars plus lentement » seulement si le départ était vraiment rapide ; `fadeDegraded` partagé consignes/pistes ; répétitions < 3 min plus rapides que le seuil jugées sur l'allure 3 km ; voir comme (session-choice passait, plus d'appel Garmin, relance du coach permise et notée chez l'invité : `view_as_actions_<id>`) ; garde du chat ; bilan sans choix B/C actuel ; fenêtre 7 semaines ; NBSP réel dans `formatters.ts`.
+- Dynamique : équilibre G/D et puissance lus dans le FIT (`METRICS_VERSION` 15), `engine/dynamics-trend.ts` (`tendance_foulee`), rattrapage `scripts/backfill-dynamics.ts` DÉJÀ FAIT sur les bases de prod (Bastien 23, Benoît 17). Sauvegardes `data/backups/*-2026-11-30-avant-dynamique.db`.
+- Anti-répétition : bloc DEJA_DIT hors empreinte (`session-v17`, `outlook-v7`). Plans B/C : footing + gammes / côtes orientées foulée (`strideWorkReason`).
+- Vérifié : 1 appel réel (séance du 29 nov. de Bastien), sortie propre. Conseil du jour non vérifié (fenêtre 5 h pleine à 17 h 31, remise à 17 h 40 Toronto).
+- Restes visuels non faits : cibles tactiles < 44 px, tableaux sans indice de défilement sur téléphone, légendes couleur, doublon « Prochaine séance · demain ».
