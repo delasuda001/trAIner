@@ -34,6 +34,10 @@ type FitRecord = {
   verticalOscillation?: number;
   verticalRatio?: number;
   stepLength?: number;
+  /** Part du temps de contact au sol du pied gauche (%), capteur compatible. */
+  stanceTimeBalance?: number;
+  /** Puissance de course (W), montre ou capteur qui la mesure. */
+  power?: number;
 };
 
 type FitLap = {
@@ -80,7 +84,7 @@ function buildStreams(records: FitRecord[], cadenceIsPerLeg: boolean): ActivityS
   if (records.length < 2) return null;
   const stride = Math.max(1, Math.ceil(records.length / MAX_SAMPLES));
   const streams: ActivityStreams = { timeS: [], distanceM: [], speedMps: [], heartRateBpm: [], cadenceSpm: [], altitudeM: [] };
-  const dynamics = { groundContactMs: [] as Array<number | null>, verticalOscillationMm: [] as Array<number | null>, verticalRatioPct: [] as Array<number | null>, stepLengthMm: [] as Array<number | null> };
+  const dynamics = { groundContactMs: [] as Array<number | null>, verticalOscillationMm: [] as Array<number | null>, verticalRatioPct: [] as Array<number | null>, stepLengthMm: [] as Array<number | null>, groundContactBalancePct: [] as Array<number | null>, powerW: [] as Array<number | null> };
   const positive = (value: number | undefined, digits: number) => (value != null && value > 0 ? round(value, digits) : null);
   let clock = 0;
   let previous: number | null = null;
@@ -102,6 +106,8 @@ function buildStreams(records: FitRecord[], cadenceIsPerLeg: boolean): ActivityS
     dynamics.verticalOscillationMm.push(positive(record.verticalOscillation, 1));
     dynamics.verticalRatioPct.push(positive(record.verticalRatio, 2));
     dynamics.stepLengthMm.push(positive(record.stepLength, 0));
+    dynamics.groundContactBalancePct.push(record.stanceTimeBalance != null && record.stanceTimeBalance > 30 && record.stanceTimeBalance < 70 ? round(record.stanceTimeBalance, 1) : null);
+    dynamics.powerW.push(positive(record.power, 0));
   });
   // On ne garde une série de dynamique que si l'appareil l'a réellement mesurée.
   for (const key of Object.keys(dynamics) as Array<keyof typeof dynamics>) {

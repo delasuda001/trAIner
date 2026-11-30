@@ -93,6 +93,8 @@ function dynamicsRows(analysis: SessionAnalysis): Array<{ label: string; value: 
     { key: "groundContactMs", label: "Contact au sol", format: (value) => `${value}`, unit: "ms", delta: (a, b) => `${b - a >= 0 ? "+" : "−"}${Math.abs(b - a)} ms` },
     { key: "verticalOscillationMm", label: "Oscillation verticale", format: (value) => formatNumber(value / 10, 1), unit: "cm", delta: (a, b) => `${b - a >= 0 ? "+" : "−"}${Math.abs(b - a)} mm` },
     { key: "verticalRatioPct", label: "Ratio vertical", format: (value) => formatNumber(value, 1), unit: "%", delta: (a, b) => `${b - a >= 0 ? "+" : "−"}${formatNumber(Math.abs(b - a), 1)} pt` },
+    { key: "groundContactBalancePct", label: "Équilibre G/D (gauche)", format: (value) => formatNumber(value, 1), unit: "%", delta: (a, b) => `${b - a >= 0 ? "+" : "−"}${formatNumber(Math.abs(b - a), 1)} pt` },
+    { key: "powerW", label: "Puissance", format: (value) => `${value}`, unit: "W", delta: (a, b) => `${b - a >= 0 ? "+" : "−"}${Math.abs(b - a)} W` },
   ];
   return rows.filter((row) => dynamics[row.key] != null).map((row) => {
     const value = dynamics[row.key] as number;

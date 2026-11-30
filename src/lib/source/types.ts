@@ -64,6 +64,10 @@ export type ActivityStreams = {
   verticalOscillationMm?: Array<number | null>;
   verticalRatioPct?: Array<number | null>;
   stepLengthMm?: Array<number | null>;
+  /** Équilibre gauche/droite du temps de contact (% pied gauche). */
+  groundContactBalancePct?: Array<number | null>;
+  /** Puissance de course (W). */
+  powerW?: Array<number | null>;
 };
 
 export type ActivityDetail = {

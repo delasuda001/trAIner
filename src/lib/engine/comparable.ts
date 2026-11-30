@@ -132,7 +132,7 @@ export function selectComparables(current: RunForComparison, history: RunForComp
 
 export type ComparisonDeltas = {
   /** Dynamique de course moyenne des comparables qui la mesurent (même base : séance courue ou répétitions). */
-  dynamicsReference: { count: number; values: DynamicsValues } | null;
+  dynamicsReference: { count: number; values: DynamicsValues; /** Puissance par unité de vitesse (W par m/s), médiane des comparables qui mesurent la puissance. */ powerPerSpeed?: number | null } | null;
   count: number;
   /** Allure moyenne (hors échauffement) : courant vs moyenne des comparables. */
   current: { speedMps: number | null; heartRateBpm: number | null };
@@ -160,6 +160,13 @@ export type ComparisonDeltas = {
     paceAtEqualHrGainSPerKm: number | null;
   } | null;
 };
+
+/** Puissance par unité de vitesse (W par m/s) sur la même base que la dynamique (séance courue ou répétitions). */
+export function dynamicsPowerPerSpeed(metrics: ActivityMetrics): number | null {
+  const power = metrics.dynamics?.powerW ?? null;
+  const speed = metrics.dynamics?.basis === "reps" ? metrics.work?.averageSpeedMps ?? null : metrics.mainSpeedMps;
+  return power != null && speed != null && speed > 0 ? power / speed : null;
+}
 
 function speedPerBeat(speed: number | null, heartRate: number | null, rest: number): number | null {
   return speed && heartRate && heartRate - rest > 10 ? speed / (heartRate - rest) : null;
@@ -255,7 +262,13 @@ export function computeDeltas(current: RunForComparison, comparables: Array<RunF
         const value = median(present(withDynamics.map((dynamics) => dynamics[key])));
         return value == null ? null : round(value, digits);
       };
-      return { count: withDynamics.length, values: { cadenceSpm: pick("cadenceSpm", 0), groundContactMs: pick("groundContactMs", 0), verticalOscillationMm: pick("verticalOscillationMm", 0), verticalRatioPct: pick("verticalRatioPct", 1), stepLengthM: pick("stepLengthM", 2) } };
+      const balance = median(present(withDynamics.map((dynamics) => dynamics.groundContactBalancePct ?? null)));
+      const powerPerSpeed = median(present(comparables.map((run) => dynamicsPowerPerSpeed(run.metrics))));
+      return {
+        count: withDynamics.length,
+        values: { cadenceSpm: pick("cadenceSpm", 0), groundContactMs: pick("groundContactMs", 0), verticalOscillationMm: pick("verticalOscillationMm", 0), verticalRatioPct: pick("verticalRatioPct", 1), stepLengthM: pick("stepLengthM", 2), ...(balance != null ? { groundContactBalancePct: round(balance, 1) } : {}) },
+        ...(powerPerSpeed != null ? { powerPerSpeed: round(powerPerSpeed, 1) } : {}),
+      };
     })(),
   };
 }

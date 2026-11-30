@@ -12,7 +12,7 @@ import type { GoalLever } from "@/lib/engine/goal-gap";
 
 type GoalLeverKey = GoalLever["key"];
 
-export const SESSION_PROMPT_VERSION = "session-v16";
+export const SESSION_PROMPT_VERSION = "session-v17";
 
 export const sessionCoachSchema = z.object({
   verdict: z.string().min(10).max(260),
@@ -46,7 +46,7 @@ export const sessionCoachJsonSchema = {
   required: ["verdict", "bullets", "keep", "shouldHave", "nextTime", "goalLink", "sideWork", "detail"],
   properties: {
     verdict: { type: "string", description: "Une phrase de verdict, 180 caractères max." },
-    bullets: { type: "array", minItems: 3, maxItems: 4, items: { type: "string" }, description: "3 constats chiffrés (4 au plus si vraiment utile) (dont la cause probable de l'écart), 200 caractères au plus chacun." },
+    bullets: { type: "array", minItems: 3, maxItems: 4, items: { type: "string" }, description: "3 constats chiffrés (4 au plus si vraiment utile), 200 caractères au plus chacun ; une cause seulement si \"causes_possibles\" en donne une." },
     keep: { type: "string", description: "À reproduire : une chose réussie, avec le chiffre à garder. Une phrase, 160 caractères au plus." },
     shouldHave: { type: "string", description: "Comment elle aurait dû être menée : la consigne la plus utile de consignes_moteur.aurait_du, cible chiffrée en tête. Une ou deux phrases, 200 caractères au plus." },
     nextTime: { type: "string", description: "La prochaine séance de ce type : consignes_moteur.prochaine_fois, avec le format et la cible chiffrée. Une ou deux phrases, 200 caractères au plus." },
@@ -66,15 +66,16 @@ Règles :
 - Pas de redite : le verdict donne l'écart principal une fois ; chaque puce apporte un fait nouveau (la première ne répète pas l'écart du verdict).
 - Un indicateur = une seule lecture, celle de "verdict_calcule" : jamais le même fait dans "keep" et dans "shouldHave" ; si "aurait_du" corrige un indicateur, "keep" n'en parle pas.
 - Cause : seulement un élément de "causes_possibles" (une hausse de charge corroborée passe en premier) ; si la liste dit « aucune », n'avance aucune cause ni explication (pas de « parce que », « à cause de », « départ trop rapide pour tenir »). Une cause retenue doit être cohérente avec "shouldHave". Un écart favorable (séance au-dessus de tes repères) n'a jamais de « cause probable » : une hausse de charge devient au plus une précaution pour les jours suivants.
-- Dynamique de course : si "dynamique_de_course" dit que rien ne ressort, n'en parle pas du tout. Sinon, compare-la à ses propres valeurs uniquement, et seulement si un écart ressort. L'allure est le produit de la cadence et de la longueur de pas : un pas plus court à cadence égale EST l'allure plus lente, ce n'est jamais une cause. Un indicateur de foulée n'explique quelque chose que s'il bouge indépendamment de l'allure (contact au sol, oscillation, ratio vertical, dérive entre début et fin).
+- Dynamique de course (cadence, contact au sol, oscillation, ratio vertical, équilibre gauche/droite, puissance) : si "dynamique_de_course" dit que rien ne ressort et qu'il n'y a pas de "tendance_foulee", n'en parle pas du tout. Sinon, au plus UNE phrase, pour signaler un progrès ou un problème qui ressort, face à ses propres valeurs uniquement (jamais une norme). L'allure est le produit de la cadence et de la longueur de pas : un pas plus court à cadence égale EST l'allure plus lente, ce n'est jamais une cause. L'équilibre gauche/droite est un fait à suivre, jamais une explication ni un signe de blessure ou de douleur.
 - Constats et cause probable : dans "bullets" seulement.
 - "shouldHave" et "nextTime" sont des consignes, pas des constats : verbe d'action, cible chiffrée en tête (allure, FC, récupération, placement), reprises de "consignes_moteur". N'invente aucune autre cible. Si "consignes_moteur" n'en donne pas, dis simplement qu'il n'y a pas de consigne chiffrée pour ce format.
 - "shouldHave" : une consigne principale (la première de "consignes_moteur.aurait_du"), au plus une secondaire très courte. Si "aurait_du" dit qu'il n'y a rien à corriger, écris-le en une phrase, sans inventer de reproche.
 - Ne juge pas si l'objectif est atteignable. "goalLink" : en une phrase, ce que la séance apporte ou non au levier principal de "ecart_objectif", avec son action chiffrée s'il n'est pas travaillé ; vide sans "ecart_objectif".
 - Répétitions de moins de 60 s : aucune répétition isolée commentée (GPS imprécis), seulement moyenne, FC et tenue.
-- Sois prescriptif : chaque constat qui pose problème doit trouver sa réponse dans "shouldHave", "nextTime" ou "sideWork". Un constat sans action n'a pas sa place dans "detail".
+- Sois prescriptif avec les consignes du résumé : un constat qui pose problème trouve sa réponse dans "shouldHave", "nextTime" ou "sideWork" quand elles en donnent une ; sinon, présente-le comme un fait à surveiller, sans inventer d'action.
 - "sideWork" (à travailler à côté de la séance) : si "pistes_a_cote" existe, reprends la ou les deux pistes les plus utiles avec leur dosage tel quel, en disant en quelques mots quel constat les déclenche (« ta foulée se dégrade en fin de série : … »). Présente-les comme des pistes, pas comme une certitude. Sans "pistes_a_cote", chaîne vide.
 - Aucun conseil hors de "consignes_moteur" et "pistes_a_cote", pas de température, aucune interprétation médicale.
+- Pas de rengaine : si un bloc DEJA_DIT suit le résumé, il contient ce que tu as écrit dans ses analyses récentes. N'en reprends aucune formulation. Si le levier de l'objectif est le même, "goalLink" dit seulement, en une phrase courte, ce que CETTE séance y apporte, sans redonner l'action chiffrée déjà donnée. Si une piste à côté a déjà été donnée, ne la répète pas : choisis-en une autre de "pistes_a_cote" ou laisse "sideWork" vide.
 
 Format : "verdict" (une phrase), "bullets" (3 constats chiffrés, 4 au plus), "keep", "shouldHave", "nextTime", "goalLink" (une ou deux phrases courtes), "sideWork", "detail" (deux ou trois phrases nouvelles, jamais une redite des puces).`;
 
@@ -207,6 +208,8 @@ export function buildSessionPayload(input: {
   prescription?: Prescription | null;
   /** Levier principal de l'objectif (pistes « volume »). */
   goalLever?: GoalLeverKey | null;
+  /** Tendance de la foulée sur les sorties faciles (lignes qui ressortent seulement). */
+  dynamicsTrend?: string[];
 }) {
   const { session, metrics, deltas, verdict, zones, context } = input;
   const pistes = sideWork({ metrics, goalLever: input.goalLever ?? null, reference: comparableReference(deltas) }).map((item) => item.text);
@@ -265,6 +268,8 @@ export function buildSessionPayload(input: {
           }
         : { note: "Séance trop courte pour comparer deux moitiés." },
     dynamique_de_course: describeDynamics(metrics, deltas),
+    // Seulement sur une sortie facile ou longue, et seulement quand un progrès ou un recul ressort (sinon aucune clé : rien à dire).
+    ...(input.dynamicsTrend?.length && (metrics.family === "easy" || metrics.family === "long") ? { tendance_foulee: input.dynamicsTrend } : {}),
     temps_en_zones: metrics.zoneShares ? Object.fromEntries(metrics.zoneShares.map((share, index) => [ZONE_LABELS[(index + 1) as 1 | 2 | 3 | 4 | 5], `${Math.round(share * 100)} %`])) : null,
     comparaison: {
       nombre_seances_comparables: deltas.count,
@@ -350,6 +355,15 @@ function describePrescription(prescription: Prescription | null) {
   };
 }
 
-export function buildSessionPrompt(payload: SessionPayload): string {
-  return `Analyse cette séance.\n\n${JSON.stringify(payload)}`;
+/**
+ * `alreadySaid` : formulations de ses analyses récentes (hors empreinte du cache : une nouvelle analyse ailleurs
+ * ne périme pas celle-ci), pour que le coach ne répète pas la même phrase d'une séance à l'autre.
+ */
+export function buildSessionPrompt(payload: SessionPayload, alreadySaid: string[] = []): string {
+  return `Analyse cette séance.\n\n${JSON.stringify(payload)}${alreadySaidBlock(alreadySaid)}`;
+}
+
+export function alreadySaidBlock(lines: string[]): string {
+  const kept = [...new Set(lines.map((line) => line.trim()).filter(Boolean))].slice(0, 6);
+  return kept.length ? `\n\nDEJA_DIT (analyses récentes, à ne pas répéter ; ce ne sont pas des données de cette séance) :\n${kept.map((line) => `- ${line}`).join("\n")}` : "";
 }

@@ -9,7 +9,7 @@ import { zoneOf, type ZoneIndex } from "./zones";
  * découlent : le LLM ne calcule rien.
  */
 
-export const METRICS_VERSION = 14;
+export const METRICS_VERSION = 15;
 
 export type SessionKind =
   | "recovery"
@@ -158,6 +158,10 @@ export type DynamicsValues = {
   verticalOscillationMm: number | null;
   verticalRatioPct: number | null;
   stepLengthM: number | null;
+  /** Équilibre gauche/droite du temps de contact au sol (% pied gauche), si mesuré. */
+  groundContactBalancePct?: number | null;
+  /** Puissance de course moyenne (W), si mesurée. */
+  powerW?: number | null;
 };
 
 export type RunningDynamics = DynamicsValues & {
@@ -360,10 +364,10 @@ export function detectWorkBlock(laps: Lap[]): WorkBlock | null {
   };
 }
 
-const DYNAMICS_KEYS = ["cadenceSpm", "groundContactMs", "verticalOscillationMm", "verticalRatioPct", "stepLengthMm"] as const;
+const DYNAMICS_KEYS = ["cadenceSpm", "groundContactMs", "verticalOscillationMm", "verticalRatioPct", "stepLengthMm", "groundContactBalancePct", "powerW"] as const;
 
 function dynamicsOver(streams: ActivityStreams, ranges: Array<[number, number]>): DynamicsValues {
-  const sums: Record<(typeof DYNAMICS_KEYS)[number], number[]> = { cadenceSpm: [], groundContactMs: [], verticalOscillationMm: [], verticalRatioPct: [], stepLengthMm: [] };
+  const sums: Record<(typeof DYNAMICS_KEYS)[number], number[]> = { cadenceSpm: [], groundContactMs: [], verticalOscillationMm: [], verticalRatioPct: [], stepLengthMm: [], groundContactBalancePct: [], powerW: [] };
   streams.timeS.forEach((time, index) => {
     if (!ranges.some(([from, to]) => time >= from && time <= to)) return;
     const speed = streams.speedMps[index];
@@ -382,6 +386,9 @@ function dynamicsOver(streams: ActivityStreams, ranges: Array<[number, number]>)
     verticalOscillationMm: avg(sums.verticalOscillationMm, 0),
     verticalRatioPct: avg(sums.verticalRatioPct, 1),
     stepLengthM: step == null ? null : round(step / 1000, 2),
+    // Champs mesurés seulement par certains capteurs : absents plutôt que nuls, pour ne rien changer ailleurs.
+    ...(sums.groundContactBalancePct.length ? { groundContactBalancePct: avg(sums.groundContactBalancePct, 1) } : {}),
+    ...(sums.powerW.length ? { powerW: avg(sums.powerW, 0) } : {}),
   };
 }
 

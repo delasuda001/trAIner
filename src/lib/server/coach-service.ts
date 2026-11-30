@@ -12,7 +12,7 @@ import { allowedNumbers, collectText, excerpt, findUnsupportedCauses, findStateJ
 import { zoneOf } from "@/lib/engine/zones";
 import { goalForCoach } from "@/lib/goal/goal";
 import { buildOutlookPayload, buildOutlookPrompt, OUTLOOK_PROMPT_VERSION, OUTLOOK_SYSTEM_PROMPT, outlookCoachJsonSchema, outlookCoachSchema, type OutlookCoachOutput } from "@/lib/coach/outlook-coach";
-import { buildSessionPayload, buildSessionPrompt, normalizeSessionOutput, SESSION_PROMPT_VERSION, SESSION_SYSTEM_PROMPT, sessionCoachJsonSchema, sessionCoachSchema, type SessionCoachOutput } from "@/lib/coach/session-coach";
+import { buildSessionPayload, buildSessionPrompt, alreadySaidBlock, normalizeSessionOutput, SESSION_PROMPT_VERSION, SESSION_SYSTEM_PROMPT, sessionCoachJsonSchema, sessionCoachSchema, type SessionCoachOutput } from "@/lib/coach/session-coach";
 import { createCoachOutputRepository } from "@/lib/db/repositories/coach-output-repository";
 import { requireActiveMember } from "@/lib/profiles/context";
 import { systemPromptFor } from "@/lib/coach/athlete";
@@ -145,6 +145,24 @@ export function sessionPayload(analysis: SessionAnalysis) {
     feeling: analysis.feeling,
     prescription: analysis.prescription,
     goalLever: primaryGap(analysis.goalGaps)?.main ?? null,
+    dynamicsTrend: analysis.dynamicsTrend?.lines ?? [],
+  });
+}
+
+/**
+ * Ce que le coach a écrit récemment (hors empreinte) : lien à l'objectif et pistes des 2 dernières analyses
+ * d'autres séances, ou dernier conseil du jour. Sert seulement à éviter la même phrase d'une fois sur l'autre.
+ */
+function recentlySaid(kind: "session" | "outlook", exceptSubject: string): string[] {
+  const rows = createCoachOutputRepository().recent(kind, 4).filter((row) => row.subject !== exceptSubject || kind === "outlook");
+  const fields = kind === "session" ? ["goalLink", "sideWork"] : ["executionTip", "suggestionWhy"];
+  return rows.slice(0, kind === "session" ? 2 : 1).flatMap((row) => {
+    try {
+      const output = JSON.parse(row.outputJson) as Record<string, unknown>;
+      return fields.map((field) => output[field]).filter((value): value is string => typeof value === "string" && value.length > 0);
+    } catch {
+      return [];
+    }
   });
 }
 
@@ -157,7 +175,7 @@ function goalFreeSessionPayload(activityId: string): unknown {
 
 function sessionJob(analysis: SessionAnalysis): Job<SessionCoachOutput> {
   const payload = sessionPayload(analysis);
-  return { goalFreePayload: () => goalFreeSessionPayload(analysis.activity.id), normalize: normalizeSessionOutput, zoneOf: (hr: number) => zoneOf(hr, analysis.profile.zones), kind: "session", subject: analysis.activity.id, promptVersion: SESSION_PROMPT_VERSION, payload, system: systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: analysis.context.rhythm.runsPerWeek12w }), prompt: buildSessionPrompt(payload), schema: sessionCoachSchema, jsonSchema: sessionCoachJsonSchema as unknown as Record<string, unknown> };
+  return { goalFreePayload: () => goalFreeSessionPayload(analysis.activity.id), normalize: normalizeSessionOutput, zoneOf: (hr: number) => zoneOf(hr, analysis.profile.zones), kind: "session", subject: analysis.activity.id, promptVersion: SESSION_PROMPT_VERSION, payload, system: systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: analysis.context.rhythm.runsPerWeek12w }), prompt: buildSessionPrompt(payload, recentlySaid("session", analysis.activity.id)), schema: sessionCoachSchema, jsonSchema: sessionCoachJsonSchema as unknown as Record<string, unknown> };
 }
 
 export function outlookPayload(dashboard: Dashboard) {
@@ -166,7 +184,7 @@ export function outlookPayload(dashboard: Dashboard) {
 
 function outlookJob(dashboard: Dashboard): Job<OutlookCoachOutput> {
   const payload = buildOutlookPayload({ suggestion: dashboard.suggestion, progression: dashboard.progression, recovery: dashboard.recovery, load: dashboard.load, goal: goalForCoach(dashboard.goal, dashboard.today), lastSameType: dashboard.lastSameType, goalGaps: dashboard.goalGaps.map((gap) => gap.summary) });
-  return { zoneOf: (hr: number) => zoneOf(hr, dashboard.profile.zones), kind: "outlook", subject: "current", promptVersion: OUTLOOK_PROMPT_VERSION, payload, system: systemPromptFor(OUTLOOK_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: dashboard.rhythm.runsPerWeek12w }), prompt: buildOutlookPrompt(payload), schema: outlookCoachSchema, jsonSchema: outlookCoachJsonSchema as unknown as Record<string, unknown> };
+  return { zoneOf: (hr: number) => zoneOf(hr, dashboard.profile.zones), kind: "outlook", subject: "current", promptVersion: OUTLOOK_PROMPT_VERSION, payload, system: systemPromptFor(OUTLOOK_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: dashboard.rhythm.runsPerWeek12w }), prompt: `${buildOutlookPrompt(payload)}${alreadySaidBlock(recentlySaid("outlook", "current"))}`, schema: outlookCoachSchema, jsonSchema: outlookCoachJsonSchema as unknown as Record<string, unknown> };
 }
 
 /** Lecture seule : jamais d'appel à Claude au chargement d'une page. */

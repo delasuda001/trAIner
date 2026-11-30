@@ -1,3 +1,4 @@
+import { dynamicsTrend, type DynamicsTrend } from "@/lib/engine/dynamics-trend";
 import "server-only";
 
 import { addDays, daysBetween, localDate, startOfIsoWeek } from "@/lib/dates";
@@ -176,6 +177,8 @@ export type SessionAnalysis = {
   prescription: Prescription;
   /** Écart à chaque objectif chiffré, vu le jour de la séance (levier principal et action). */
   goalGaps: GoalGap[];
+  /** Tendance de la foulée sur les sorties faciles, vue le jour de la séance (null faute de sorties mesurées). */
+  dynamicsTrend: DynamicsTrend | null;
 };
 
 export type SessionContext = {
@@ -319,6 +322,7 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     context: voiceDeep(sessionCtx, currentRegister()),
     prescription: voiceDeep(prescription, currentRegister()),
     goalGaps: voiceDeep(goalGapsFor(context.goal, context.runs, current.localDate, context.profile.lactateThresholdSpeedMps), currentRegister()),
+    dynamicsTrend: dynamicsTrend(history.concat(current), current.localDate),
   };
 }
 
