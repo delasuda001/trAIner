@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCookieName } from "@/lib/env/environment";
+import { viewAsWriteAllowed } from "@/lib/profiles/view-as-paths";
 
 /**
  * Contrôle optimiste : sans cookie de session, renvoi vers /connexion (pages)
@@ -10,14 +11,12 @@ const SESSION_COOKIE = sessionCookieName();
 const PUBLIC_PATHS = ["/connexion", "/api/session", "/api/ping"];
 /** « Voir comme » (Bastien regarde l'espace d'un invité) : lecture seule, sauf pour en sortir. */
 const VIEW_AS_COOKIE = sessionCookieName() === "sillage_session" ? "sillage_view_as" : "sillage_test_view_as";
-const VIEW_AS_ALLOWED = ["/api/view-as", "/api/session", "/api/env"];
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) return NextResponse.next();
   if (request.cookies.get(SESSION_COOKIE)?.value) {
-    const readOnly = request.cookies.get(VIEW_AS_COOKIE)?.value && pathname.startsWith("/api/") && request.method !== "GET" && request.method !== "HEAD" && !VIEW_AS_ALLOWED.some((path) => pathname.startsWith(path));
-    if (readOnly) return NextResponse.json({ error: "Lecture seule : tu regardes l'espace d'un invité. Reviens à ton compte pour agir." }, { status: 403 });
+    const readOnly = request.cookies.get(VIEW_AS_COOKIE)?.value && pathname.startsWith("/api/") && request.method !== "GET" && request.method !== "HEAD" && !viewAsWriteAllowed(pathname);
+    if (readOnly) return NextResponse.json({ error: "Lecture seule : tu regardes l'espace d'un invité. Seul le coach peut être relancé ici ; reviens à ton compte pour le reste." }, { status: 403 });
     return NextResponse.next();
   }
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Session expirée : merci de vous reconnecter." }, { status: 401 });

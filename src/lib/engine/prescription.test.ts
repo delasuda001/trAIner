@@ -189,12 +189,32 @@ describe("prescribe, fractionné", () => {
 });
 
 describe("prescribe, continu", () => {
+  it("dérive sur une sortie facile : pas de reproche de départ si la 1re moitié était déjà lente ou en Z1, ou si la 2e moitié est plus rapide", () => {
+    const easy = (first: { speedMps: number; heartRateBpm: number }, fadeSPerKm: number): ActivityMetrics => ({ ...base, kind: "endurance", family: "easy", structure: "continuous", work: null, mainSpeedMps: 2.55, mainHeartRateBpm: 133, halves: { first, second: { speedMps: 2.5, heartRateBpm: 140 }, fadePct: 1, driftPct: 11.6, fadeSPerKm } });
+    const shouldHave = (metrics: ActivityMetrics) => { const result = prescribe(input(metrics, { reference: null })); return result.status === "ok" ? result.shouldHave.join(" ") : ""; };
+    expect(shouldHave(easy({ speedMps: 2.55, heartRateBpm: 126 }, 7))).not.toContain("Départ");
+    expect(shouldHave(easy({ speedMps: 2.4, heartRateBpm: 135 }, 7))).not.toContain("Départ");
+    expect(shouldHave(easy({ speedMps: 2.8, heartRateBpm: 135 }, -10))).not.toContain("Départ");
+    // Dérive pas plus forte que d'habitude sur ses comparables : pas de reproche non plus.
+    const result = prescribe(input(easy({ speedMps: 2.8, heartRateBpm: 135 }, 7), { reference: { repSpeedMps: null, repHeartRateBpm: null, repSpreadSPerKm: null, halvesFadeSPerKm: null, halvesDriftPct: 10.5 } }));
+    expect(result.status === "ok" ? result.shouldHave.join(" ") : "").not.toContain("Départ");
+  });
+
+  it("répétitions de 2 min classées seuil mais courues nettement plus vite que le seuil : jugées sur l'allure 3 km, pas reprochées", () => {
+    const fast = withWork({ reps: 5, averageDurationS: 130, averageDistanceM: 500, averageSpeedMps: 1000 / 239, fadeSPerKm: 2, paceSpreadSPerKm: 4, repsDetail: [rep(238), rep(239), rep(239), rep(240), rep(240)] });
+    const result = prescribe(input({ ...fast, kind: "intervals_threshold" }));
+    if (result.status !== "ok") throw new Error("attendu ok");
+    expect(result.target.label).toBe("allure 3 km");
+    expect(result.shouldHave.join(" ")).not.toContain("au-dessus de l'intensité");
+  });
+
   it("endurance avec dérive : cible Z2 et départ plus lent", () => {
-    const metrics: ActivityMetrics = { ...base, kind: "endurance", family: "easy", structure: "continuous", work: null, mainSpeedMps: 2.62, mainHeartRateBpm: 147.7, halves: { first: { speedMps: 2.62, heartRateBpm: 144 }, second: { speedMps: 2.62, heartRateBpm: 151 }, fadePct: 0, driftPct: 5.1, fadeSPerKm: -1 } };
+    const metrics: ActivityMetrics = { ...base, kind: "endurance", family: "easy", structure: "continuous", work: null, mainSpeedMps: 2.62, mainHeartRateBpm: 147.7, halves: { first: { speedMps: 2.8, heartRateBpm: 144 }, second: { speedMps: 2.62, heartRateBpm: 151 }, fadePct: 3, driftPct: 5.1, fadeSPerKm: 24 } };
     const result = prescribe(input(metrics));
     if (result.status !== "ok") throw new Error("attendu ok");
     expect(result.target).toMatchObject({ zone: "Z2", heartRateLow: 128, heartRateHigh: 148 });
     expect(result.shouldHave[0]).toContain("dérive cardiaque (5,1 %)");
+    expect(result.shouldHave[0]).toMatch(/pars à \d:\d\d\/km/);
     expect(result.next.cue).toContain("entre 128 et 148 bpm");
   });
 

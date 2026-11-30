@@ -13,7 +13,8 @@ export default async function ActivityPage({ params }: { params: Promise<{ id: s
   const id = decodeURIComponent((await params).id);
   return asMember(async (member) => {
     // Séance ancienne d'un invité : séries chargées à la première ouverture (Garmin, jamais Claude).
-    await fetchDetailNow(member, id);
+    // Pas pendant un « voir comme » : regarder ne doit ni écrire dans sa base ni appeler Garmin avec sa clé.
+    if (!member.viewer) await fetchDetailNow(member, id);
     const view = getActivityView(id);
     if (!view) notFound();
     const coach = view.analysis ? readSessionCoach(view.analysis) : null;

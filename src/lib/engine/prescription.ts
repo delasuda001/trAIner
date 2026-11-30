@@ -3,6 +3,7 @@ import { easyPaceRange, type EasySample } from "./easy-pace";
 import type { HeartRateZones } from "@/lib/source/types";
 import type { ActivityMetrics, SessionKind } from "./activity-metrics";
 import { easyAboveZ2Share, paceSeconds } from "./activity-metrics";
+import type { ComparisonDeltas } from "./comparable";
 import type { LoadAlert, LoadFigure } from "./load";
 import { DEFAULT_QUALITY_SPACING_DAYS, spacingHours } from "./rhythm";
 import { zoneOf, zoneRange } from "./zones";
@@ -138,7 +139,45 @@ export type Prescription =
     };
 
 /** Repères des séances comparables (déjà calculés par le moteur de comparaison). */
-export type ComparableReference = { repSpeedMps: number | null; repHeartRateBpm: number | null; repSpreadSPerKm: number | null; halvesFadeSPerKm: number | null; /** Perte (%) premier tiers → dernier tiers des répétitions sur les comparables du même format. */ repFadePct?: number | null };
+export type ComparableReference = { repSpeedMps: number | null; repHeartRateBpm: number | null; repSpreadSPerKm: number | null; halvesFadeSPerKm: number | null; /** Perte (%) premier tiers → dernier tiers des répétitions sur les comparables du même format. */ repFadePct?: number | null; /** Dérive cardiaque moyenne des comparables (%). */ halvesDriftPct?: number | null };
+
+/** Repères des comparables utilisés par les consignes, tirés des écarts calculés. */
+export function comparableReference(deltas: ComparisonDeltas): ComparableReference | null {
+  return deltas.count ? { repSpeedMps: deltas.work?.reference?.speedMps ?? null, repHeartRateBpm: deltas.work?.reference?.heartRateBpm ?? null, repSpreadSPerKm: deltas.work?.reference?.paceSpreadSPerKm ?? null, halvesFadeSPerKm: deltas.fadeSPerKm.reference, halvesDriftPct: deltas.drift.reference, repFadePct: deltas.work?.reference?.fadePct ?? null } : null;
+}
+
+/** Dérive cardiaque au-delà de laquelle (et au-delà des comparables de 2 points) le départ est en cause. */
+const DRIFT_LIMIT_PCT = 5;
+const DRIFT_ABOVE_REFERENCE_PCT = 2;
+/** 2e moitié plus rapide d'au moins autant (s/km) : la dérive vient de l'accélération, pas du départ. */
+const NEGATIVE_SPLIT_S = 3;
+/** Répétitions de moins de 3 min classées « seuil » sur la FC (qui monte en retard) mais courues nettement plus vite que le seuil : format VO2max. */
+const SHORT_THRESHOLD_REP_S = 180;
+const FASTER_THAN_THRESHOLD_S = 5;
+
+/**
+ * Perte d'allure en fin d'effort jugée dégradée : même règle pour les consignes et pour les pistes
+ * « à côté ». Continu : 2e moitié plus lente d'au moins 5 s/km et de 3 de plus que les comparables.
+ * Répétitions : au moins 10 s/km sous 60 s (bruit GPS), 5 au-delà, et 2 points de perte (%) de plus
+ * que les comparables du même format quand ils existent.
+ */
+export function fadeDegraded(metrics: ActivityMetrics, reference: ComparableReference | null | undefined): boolean {
+  const work = metrics.work;
+  if (work) {
+    const fade = work.fadeSPerKm ?? 0;
+    if (work.averageDurationS < SHORT_REP_S) {
+      const referencePct = reference?.repFadePct ?? null;
+      return fade >= SHORT_FADE_LIMIT_S && (referencePct == null || work.fadePct == null || work.fadePct >= referencePct + FADE_PCT_ABOVE_REFERENCE);
+    }
+    // Répétitions longues : comparé au même indicateur des comparables (écart entre la plus rapide et la plus lente).
+    const referenceSpread = reference?.repSpreadSPerKm ?? null;
+    return fade >= FADE_LIMIT_S && (referenceSpread == null || work.paceSpreadSPerKm == null || work.paceSpreadSPerKm >= referenceSpread + FADE_ABOVE_REFERENCE_S);
+  }
+  const halves = metrics.halves;
+  if (!halves) return false;
+  const referenceFade = reference?.halvesFadeSPerKm ?? null;
+  return halves.fadeSPerKm >= FADE_LIMIT_S && (referenceFade == null || halves.fadeSPerKm >= referenceFade + FADE_ABOVE_REFERENCE_S);
+}
 
 export type PrescriptionInput = {
   metrics: ActivityMetrics;
@@ -435,7 +474,11 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
   const { metrics, reference } = input;
   const work = metrics.work;
   if (!work || work.reps < 2) return { status: "none", reason: "répétitions non reconnues" };
-  const plan = intervalPlan(metrics.kind, work.averageDurationS, input);
+  // Répétitions courtes classées « seuil » par la FC (qui n'a pas le temps de monter) mais courues nettement plus vite que
+  // le seuil : c'est un travail de VO2max, jugé sur l'allure 3 km et non sur l'allure seuil.
+  const thresholdS = input.lactateThresholdSpeedMps ? paceSeconds(input.lactateThresholdSpeedMps) : null;
+  const shortFastThreshold = metrics.kind === "intervals_threshold" && work.averageDurationS < SHORT_THRESHOLD_REP_S && thresholdS != null && paceSeconds(work.averageSpeedMps) <= thresholdS - FASTER_THAN_THRESHOLD_S;
+  const plan = intervalPlan(shortFastThreshold ? "intervals_vo2" : metrics.kind, work.averageDurationS, input);
   if (!plan) return { status: "none", reason: "type de fractionné non pris en charge" };
   const { target } = plan;
   const hasPace = target.paceFastS != null && target.paceSlowS != null;
@@ -453,14 +496,11 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
   const shortRecovery = plan.recoveryS != null && recovery != null && recovery < plan.recoveryS - 15;
   // Dégradation réelle seulement si elle dépasse celle de ses comparables.
   // Régularité : écart entre la répétition la plus rapide et la plus lente, comparé au MÊME indicateur des comparables.
-  const referenceSpread = reference?.repSpreadSPerKm ?? null;
-  const spread = work.paceSpreadSPerKm;
   const shortReps = work.averageDurationS < SHORT_REP_S;
   // Répétitions courtes : perte au-delà du bruit GPS ET au-delà de la perte habituelle sur ses comparables du même format.
-  const referenceFadePct = reference?.repFadePct ?? null;
-  const fadeDegraded = shortReps
-    ? fade >= SHORT_FADE_LIMIT_S && (referenceFadePct == null || work.fadePct == null || work.fadePct >= referenceFadePct + FADE_PCT_ABOVE_REFERENCE)
-    : fade >= FADE_LIMIT_S && (referenceSpread == null || spread == null || spread >= referenceSpread + FADE_ABOVE_REFERENCE_S);
+  const degraded = fadeDegraded(metrics, reference);
+  const referenceSpread = reference?.repSpreadSPerKm ?? null;
+  const spread = work.paceSpreadSPerKm;
   // Coût cardiaque : FC nettement plus haute que les comparables pour une allure à peine meilleure.
   const refHr = reference?.repHeartRateBpm != null ? Math.round(reference.repHeartRateBpm) : null;
   const refPaceS = reference?.repSpeedMps ? paceSeconds(reference.repSpeedMps) : null;
@@ -470,18 +510,21 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
   const tooSlow = hasPace && averageS > slow + MARGINAL_S;
   // Trop vite : la moyenne, ou au moins la moitié des répétitions, sous la fourchette (au-delà de l'écart marginal).
   const fastReps = hasPace && !shortReps ? reps.filter((value) => value < fast - MARGINAL_S) : [];
-  const tooFast = hasPace && (averageS < fast - MARGINAL_S || fastReps.length * 2 >= reps.length);
+  // Allure de référence seulement indicative (seuil estimé sans montre) : courir plus vite qu'elle dit d'abord que le repère est trop lent.
+  const tooFast = hasPace && !input.paceIndicative && (averageS < fast - MARGINAL_S || fastReps.length * 2 >= reps.length);
 
   const execution: string[] = [];
-  if (fadeDegraded && shortReps) {
+  if (degraded && shortReps) {
     execution.push(`Gestion : tes dernières répétitions perdent ${fade} s/km ; vise ${band(target)} en moyenne sur toute la série, sans chercher plus vite au début.`);
-  } else if (fadeDegraded) {
+  } else if (degraded) {
     if (hasPace && first < fast) execution.push(`Départ : 1re répétition à ${pace(first)} pour une cible ${band(target)} ; partir à ${pace(slow)} évite de finir à ${pace(last)}.`);
     else if (shortRecovery) execution.push(`Récupération : ${formatClock(plan.recoveryS)} entre les répétitions au lieu de ${formatClock(recovery)}, pour ne plus perdre ${fade} s/km sur la dernière.`);
+    // Départ déjà côté lent : demander de « partir à » la borne lente reviendrait à partir plus vite.
+    else if (hasPace && first >= slow) execution.push(`Gestion : 1re répétition déjà à ${pace(first)}, et pourtant ${fade} s/km de perdus en fin de séance ; garde ce départ et retire une répétition plutôt que de forcer la fin.`);
     else execution.push(`Gestion : pars à ${hasPace ? pace(slow) : "l'allure de ta dernière répétition"} dès la 1re pour ne plus perdre ${fade} s/km en fin de séance.`);
   }
   if (hrCost) execution.push(`Intensité : tiens ${band(target)} sans chercher plus vite ; FC des répétitions à ${repHr} bpm contre ${refHr} bpm sur tes comparables ${(refPaceS as number) - averageS > 0 ? `pour ${(refPaceS as number) - averageS} s/km de mieux seulement` : "pour une allure qui n'est pas meilleure"}.`);
-  else if (tooFast && !fadeDegraded) {
+  else if (tooFast && !degraded) {
     execution.push(fastReps.length && fastReps.length < reps.length
       ? `Allure : reste dans ${band(target)} sur chaque répétition ; ${fastReps.length} sur ${reps.length} étaient plus rapides (${paceRange(Math.min(...fastReps), Math.max(...fastReps))}), au-dessus de l'intensité visée.`
       : `Allure : reste dans ${band(target)} ; ${pace(averageS)} t'a fait travailler au-dessus de l'intensité visée.`);
@@ -489,19 +532,19 @@ function intervalPrescription(input: PrescriptionInput): Prescription {
   if (aboveTargetHr) execution.push(`Intensité : repasse sous ${target.heartRateHigh} bpm (${target.zone}) ; ${repHr} bpm, c'est déjà plus que ce format.`);
   const placement = placementLine(input);
   // Une allure trop lente expliquée par la charge relève du placement, pas de l'exécution.
-  if (tooSlow && !fadeDegraded && !placement) execution.push(`Allure : vise ${band(target)} dès la 1re répétition ; ${pace(averageS)}, c'est sous l'intensité du format.`);
+  if (tooSlow && !degraded && !placement) execution.push(`Allure : vise ${band(target)} dès la 1re répétition ; ${pace(averageS)}, c'est sous l'intensité du format.`);
   const shouldHave = prioritize(placement, execution);
 
   // Sans allure cible (ni seuil ni objectif chiffré) : la cible est la FC des répétitions.
   const hrOnTarget = !hasPace && repHr != null && repHr >= target.heartRateLow && repHr <= target.heartRateHigh;
-  const onTarget = (hasPace || hrOnTarget) && !tooFast && !tooSlow && !fadeDegraded && !hrCost;
+  const onTarget = (hasPace || hrOnTarget) && !tooFast && !tooSlow && !degraded && !hrCost;
   const strictlyOnTarget = onTarget && (hrOnTarget || (averageS >= fast && averageS <= slow));
   // Repère d'allure quand la cible n'est qu'une FC : l'allure de cette séance, tenue dans la cible.
   const paceHint = hasPace ? "" : ` (repère d'allure : ${pace(averageS)}, celle de cette séance)`;
   const keep = strictlyOnTarget
     ? `Répétitions à ${pace(averageS)}${shortReps ? " en moyenne" : ""}${hrOnTarget ? ` et ${repHr} bpm,` : ""} dans la cible ${band(target)}${spread != null && !shortReps ? `, ${spread} s/km entre la plus rapide et la plus lente` : ""} : à reproduire.`
     : shortReps ? (hasPace && averageS >= fast && averageS <= slow ? `Allure moyenne des répétitions à ${pace(averageS)}, dans la cible ${band(target)} : à reproduire.` : null)
-    : !fadeDegraded && spread != null ? `Régularité : ${spread} s/km entre la répétition la plus rapide et la plus lente${referenceSpread != null ? `, ${spread < referenceSpread - 2 ? "mieux que" : "comme"} tes comparables (${referenceSpread} s/km)` : ""}.` : null;
+    : !degraded && spread != null ? `Régularité : ${spread} s/km entre la répétition la plus rapide et la plus lente${referenceSpread != null ? `, ${spread < referenceSpread - 2 ? "mieux que" : "comme"} tes comparables (${referenceSpread} s/km)` : ""}.` : null;
 
   const format = `${work.reps} × ${repFormat(work.averageDistanceM, work.averageDurationS)}`;
   // Jamais plus court que la récupération prise cette fois (une variable à la fois), au plus le format + 60 s.
@@ -585,7 +628,7 @@ export function prescribe(input: PrescriptionInput): Prescription {
   if (raceLikeSteady || (metrics.family === "long" && mainHr != null && (mainHr >= input.zones.floors[3] || mostlyHard) && (input.movingTimeS ?? 0) >= HARD_LONG_MIN_S)) {
     const [easyLow, easyHigh] = hr(2, input.zones);
     const steady = halves == null || halves.fadeSPerKm <= FADE_LIMIT_S;
-    const keep = steady && mainS != null ? `Effort long soutenu : ${minutes} min à ${pace(mainS)} pour ${mainHr} bpm, sans perte en 2e moitié.` : null;
+    const keep = steady && mainS != null ? `Effort long soutenu : ${minutes} min à ${pace(mainS)} pour ${mainHr} bpm, ${halves == null || halves.fadeSPerKm <= 0 ? "sans perte en 2e moitié" : `2e moitié ${halves.fadeSPerKm} s/km plus lente seulement`}.` : null;
     const cue = `Après un effort de cette durée, 2 à 3 jours de footing facile entre ${easyLow} et ${easyHigh} bpm avant la prochaine séance de qualité.`;
     // Après un continu de course, la cible de la prochaine fois est celle du footing, pas le seuil couru.
     const nextTarget: PrescriptionTarget = raceLikeSteady ? { label: "footing facile", paceFastS: null, paceSlowS: null, heartRateLow: easyLow, heartRateHigh: easyHigh, zone: "Z2" } : target;
@@ -601,13 +644,19 @@ export function prescribe(input: PrescriptionInput): Prescription {
     const slowerHint = hasPace && mainS != null && (target.paceSlowS as number) > mainS;
     if (aboveZ2 != null) execution.push(`Intensité : ${Math.round(aboveZ2 * 100)} % du temps au-dessus de ${target.heartRateHigh} bpm (haut de ${target.zone}) ; ralentis dès que tu le dépasses${slowerHint ? `, quitte à courir à ${pace(target.paceSlowS as number)}` : ""}.`);
     const firstHalfS = halves ? paceSeconds(halves.first.speedMps) : null;
-    if (halves?.driftPct != null && halves.driftPct > 5) execution.push(`Départ : ${hasPace && firstHalfS != null && (target.paceSlowS as number) > firstHalfS ? `pars à ${pace(target.paceSlowS as number)}` : "pars plus lentement"} sur les 15 premières minutes pour limiter la dérive cardiaque (${decimal(halves.driftPct)} %).`);
+    // Le départ n'est en cause que s'il était vraiment rapide : 1re moitié dans la cible de FC (pas encore en Z1) et plus vite que
+    // le bas de la fourchette d'allure, 2e moitié pas plus rapide (une fin plus vive fait monter la dérive), dérive au-delà des comparables.
+    const driftReference = input.reference?.halvesDriftPct ?? null;
+    const startWasFast = halves != null && halves.first.heartRateBpm != null && halves.first.heartRateBpm >= target.heartRateLow && (!hasPace || (firstHalfS != null && firstHalfS < (target.paceSlowS as number)));
+    if (halves?.driftPct != null && halves.driftPct > DRIFT_LIMIT_PCT && (driftReference == null || halves.driftPct >= driftReference + DRIFT_ABOVE_REFERENCE_PCT) && halves.fadeSPerKm > -NEGATIVE_SPLIT_S && startWasFast) {
+      execution.push(`Départ : ${hasPace ? `pars à ${pace(target.paceSlowS as number)}` : "pars plus lentement"} sur les 15 premières minutes pour limiter la dérive cardiaque (${decimal(halves.driftPct)} %).`);
+    }
     const inTarget = mainHr != null && mainHr >= target.heartRateLow && mainHr <= target.heartRateHigh;
     const keep = aboveZ2 != null || mainHr == null || mainHr > target.heartRateHigh
       ? null
       : inTarget
         ? `FC moyenne à ${mainHr} bpm, dans la cible ${target.heartRateLow}–${target.heartRateHigh} bpm : à reproduire.`
-        : `FC moyenne à ${mainHr} bpm, sous la cible ${target.heartRateLow}–${target.heartRateHigh} bpm : sortie très facile, rien à corriger.`;
+        : `FC moyenne à ${mainHr} bpm, sous la cible ${target.heartRateLow}–${target.heartRateHigh} bpm : sortie très facile${execution.length ? "" : ", rien à corriger"}.`;
     const nextMinutes = metrics.family === "long" && minutes ? Math.min(120, roundTo(minutes * 1.1, 5)) : minutes;
     const format = nextMinutes ? `${nextMinutes} min` : "même durée";
     const cue = `${metrics.family === "long" ? "Sortie longue" : "Endurance"} de ${format} entre ${target.heartRateLow} et ${target.heartRateHigh} bpm${hasPace ? `, soit environ ${band(target)}` : ""} ; la fin aussi facile que le début.`;
@@ -616,20 +665,19 @@ export function prescribe(input: PrescriptionInput): Prescription {
 
   // Tempo / seuil continu.
   if (hasPace && !input.paceIndicative && mainS != null && (mainS > (target.paceSlowS as number) + MISMATCH_LIMIT_S || mainS < (target.paceFastS as number) - MISMATCH_LIMIT_S)) return { status: "none", reason: MISMATCH_REASON };
-  const referenceFade = input.reference?.halvesFadeSPerKm ?? null;
-  const fadeDegraded = halves != null && halves.fadeSPerKm >= FADE_LIMIT_S && (referenceFade == null || halves.fadeSPerKm >= referenceFade + FADE_ABOVE_REFERENCE_S);
+  const degraded = fadeDegraded(metrics, input.reference);
   const execution: string[] = [];
-  if (fadeDegraded && halves) {
+  if (degraded && halves) {
     const firstS = paceSeconds(halves.first.speedMps);
     if (hasPace && firstS < (target.paceSlowS as number)) execution.push(`Départ : pars à ${pace(target.paceSlowS as number)} (1re moitié à ${pace(firstS)}) pour ne plus perdre ${halves.fadeSPerKm} s/km en 2e moitié.`);
     else execution.push(`Gestion : coupe en 2 blocs avec 2:00 de trot pour ne plus perdre ${halves.fadeSPerKm} s/km en 2e moitié.`);
   }
   if (mainHr != null && mainHr > target.heartRateHigh) execution.push(`Intensité : repasse sous ${target.heartRateHigh} bpm (${target.zone}) ; ${mainHr} bpm, c'est trop intense pour ce format.`);
   const placement = placementLine(input);
-  if (hasPace && mainS != null && mainS > (target.paceSlowS as number) + MARGINAL_S && !fadeDegraded && !placement) execution.push(`Allure : vise ${band(target)} ; ${pace(mainS)}, c'est sous l'intensité du format.`);
+  if (hasPace && mainS != null && mainS > (target.paceSlowS as number) + MARGINAL_S && !degraded && !placement) execution.push(`Allure : vise ${band(target)} ; ${pace(mainS)}, c'est sous l'intensité du format.`);
   const shouldHave = prioritize(placement, execution);
-  const steadyOk = !fadeDegraded && (mainHr == null || mainHr <= target.heartRateHigh);
-  const keep = steadyOk && mainS != null ? `Allure tenue à ${pace(mainS)} sans perte entre les moitiés : à reproduire.` : null;
+  const steadyOk = !degraded && (mainHr == null || mainHr <= target.heartRateHigh);
+  const keep = steadyOk && mainS != null ? `Allure tenue à ${pace(mainS)}${halves == null || halves.fadeSPerKm <= 0 ? " sans perte entre les moitiés" : `, 2e moitié ${halves.fadeSPerKm} s/km plus lente seulement`} : à reproduire.` : null;
   const format = minutes ? `${minutes} min` : "même durée";
   // Un effort continu au seuil ou au tempo ne se prolonge que jusqu'à une durée utile (au-delà, ce n'est plus ce format).
   const longest = CONTINUOUS_MAX_MIN[metrics.kind] ?? null;

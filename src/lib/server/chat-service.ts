@@ -1,3 +1,4 @@
+import { AVERAGE_WINDOW_WEEKS } from "@/lib/engine/goal-gap";
 import "server-only";
 
 import { getLlmClient } from "@/lib/coach";
@@ -105,7 +106,7 @@ export function dashboardBlock(dashboard: ReturnType<typeof getDashboard>): Reco
     jauges: dashboard.goalPages.map((page) => {
       if (page.kind === "chrono") return { objectif: page.title, leviers: page.gap.levers.map((lever) => `${lever.label} : ${lever.current} pour ${lever.needed}${lever.met ? " (atteint)" : ""}`), a_faire_d_abord: page.gap.action ?? "rien de prioritaire" };
       if (page.kind === "distance") return { objectif: page.title, plus_longue_sortie: `${formatNumber(page.longestKm, 1)} km sur ${formatNumber(page.targetKm, 1)} km`, palier: page.next };
-      return { objectif: page.title, cible: `${page.target} sortie${page.target > 1 ? "s" : ""} par semaine`, serie_en_cours: `${page.streakWeeks} semaine${page.streakWeeks > 1 ? "s" : ""}`, semaines_a_la_cible_sur_8: page.weeksAtTarget, palier: page.next };
+      return { objectif: page.title, cible: `${page.target} sortie${page.target > 1 ? "s" : ""} par semaine`, serie_en_cours: `${page.streakWeeks} semaine${page.streakWeeks > 1 ? "s" : ""}`, [`semaines_a_la_cible_sur_${AVERAGE_WINDOW_WEEKS}`]: page.weeksAtTarget, palier: page.next };
     }),
   };
 }
@@ -133,11 +134,12 @@ export async function askCoach(question: string, activityId: string | null = nul
   const repository = createChatRepository();
   const memberId = requireActiveMember().id;
   if (busyMembers.has(memberId)) return { messages: repository.list(), error: { kind: "unavailable", message: "Le coach répond déjà à une question." } };
-  await refreshRateLimits({ maxAgeMs: 2 * 60_000, waitMs: 4_000 });
-  const quota = checkQuota();
-  if (!quota.allowed) return { messages: repository.list(), error: { kind: "quota", message: quota.message, freesAt: quota.freesAt } };
+  // Réservé AVANT toute attente : deux envois simultanés ne passent pas tous les deux la garde et le quota.
   busyMembers.add(memberId);
   try {
+    await refreshRateLimits({ maxAgeMs: 2 * 60_000, waitMs: 4_000 });
+    const quota = checkQuota();
+    if (!quota.allowed) return { messages: repository.list(), error: { kind: "quota", message: quota.message, freesAt: quota.freesAt } };
     const history = repository.list(CHAT_HISTORY_MESSAGES).filter((message) => !message.content.error).map((message) => ({ role: message.role, text: message.content.text }));
     const chosen = activityId ? chosenSessionContext(activityId) : null;
     repository.add("user", { text: question, ...(chosen ? { activity: { id: activityId as string, label: `${chosen.type} · ${chosen.date}` } } : {}) });

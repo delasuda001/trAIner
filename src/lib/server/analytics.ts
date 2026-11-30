@@ -20,7 +20,7 @@ import { computeProgression, easyRunHeartRates, historicalEstimate, historyEntri
 import { assessRecovery, type RecoverySignals } from "@/lib/engine/recovery";
 import { runningRhythm, type Rhythm } from "@/lib/engine/rhythm";
 import { median, present } from "@/lib/engine/stats";
-import { goalMarker, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
+import { comparableReference, goalMarker, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
 import { suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
 import { estimateThreshold, type ThresholdEstimate } from "@/lib/engine/threshold";
 import type { EasySample } from "@/lib/engine/easy-pace";
@@ -304,7 +304,7 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     weeklyRunMinutes: history.filter((run) => run.localDate >= addDays(current.localDate, -28)).reduce((sum, run) => sum + (run.movingTimeS ?? 0), 0) / 60 / 4,
     raceTargets: context.goal?.raceTargets ?? [],
     efforts: recentEfforts(history, current.localDate),
-    reference: deltas.count ? { repSpeedMps: deltas.work?.reference?.speedMps ?? null, repHeartRateBpm: deltas.work?.reference?.heartRateBpm ?? null, repSpreadSPerKm: deltas.work?.reference?.paceSpreadSPerKm ?? null, halvesFadeSPerKm: deltas.fadeSPerKm.reference, repFadePct: deltas.work?.reference?.fadePct ?? null } : null,
+    reference: comparableReference(deltas),
     context: { loadAlert: sessionCtx.loadAlertBefore, loadFigure: sessionCtx.loadBefore, qualityBefore: sessionCtx.qualityBefore14d, recoveryFlags: sessionCtx.recovery.flags, verdictLevel: classifyVerdict(current.metrics, deltas).level, qualitySpacingDays: sessionCtx.rhythm.qualitySpacingDays },
   });
   return {
@@ -421,7 +421,8 @@ const SAME_TYPE_KINDS: Partial<Record<Suggestion["primary"]["type"], string[]>> 
 type Outlook = { load: LoadSummary; loadAlert: LoadAlert; recovery: RecoverySignals; progression: Progression; suggestion: Suggestion; rhythm: Rhythm };
 
 /** Charge, récupération, progression et suggestion vues depuis `context.today` (les données doivent déjà s'arrêter là). */
-function computeOutlook(context: Context): Outlook {
+/** `historical` : reconstitution d'un jour passé (bilan) : ni le choix de plan B/C ni la contrainte de semaine d'aujourd'hui. */
+function computeOutlook(context: Context, options: { historical?: boolean } = {}): Outlook {
   const { today, rows, runs, wellness, profile } = context;
   // Zone du type de séance (même règle que le calendrier) pour les graphiques de volume et d'intensité.
   const runZone = new Map(runs.map((run) => [run.id, calendarZone(run.metrics.kind, run.metrics.zoneShares)]));
@@ -467,8 +468,8 @@ function computeOutlook(context: Context): Outlook {
     raceTargets: goal?.raceTargets ?? [],
     efforts: recentEfforts(runs, addDays(today, 1)),
     goal: goal ? { eventDate: goal.eventDate, distanceKm: goal.distanceKm, targetPaceMps: targetPaceMps(goal), runsPerWeek: goal.runsPerWeek, preferredDays: goal.preferredDays } : null,
-    weekConstraint: readWeekConstraint(today),
-    chosenOption: readSessionChoice(today),
+    weekConstraint: options.historical ? null : readWeekConstraint(today),
+    chosenOption: options.historical ? null : readSessionChoice(today),
   });
   const register = currentRegister();
   return { load, loadAlert: voiceDeep(alert, register), recovery, progression, suggestion: voiceDeep(suggestion, register), rhythm };
@@ -486,7 +487,7 @@ export function suggestionBefore(activityId: string, context: Context = loadCont
     runs: context.runs.filter((entry) => entry.startTimeUtc < cutoff),
     wellness: context.wellness.filter((day) => day.date <= run.localDate),
   };
-  return { suggestion: computeOutlook(past).suggestion, run };
+  return { suggestion: computeOutlook(past, { historical: true }).suggestion, run };
 }
 
 /** Autres sports (vélo, natation…) au moins aussi fréquents que la course sur 8 semaines, 4 séances au moins. */

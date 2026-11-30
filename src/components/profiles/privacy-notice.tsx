@@ -7,7 +7,8 @@ import { Bot, Eye, HardDrive, Trash2 } from "lucide-react";
  * modèles tant que Bastien n'a pas confirmé avoir désactivé le réglage.
  */
 /** `viewLog` : ouvertures de l'espace par Bastien (« voir comme »), plus récentes d'abord ; montrées à l'invité. */
-export function PrivacyNotice({ trainingOptOut, viewLog }: { trainingOptOut: boolean; viewLog?: string[] }) {
+/** `viewActions` : ce que Bastien y a fait (coach relancé pour toi), plus récent d'abord. */
+export function PrivacyNotice({ trainingOptOut, viewLog, viewActions }: { trainingOptOut: boolean; viewLog?: string[]; viewActions?: Array<{ at: string; action: string }> }) {
   return (
     <section className="card welcome-card welcome-privacy">
       <h2 className="section-title">Tes données</h2>
@@ -25,8 +26,9 @@ export function PrivacyNotice({ trainingOptOut, viewLog }: { trainingOptOut: boo
         <li>
           <Eye size={15} />
           <span>
-            Bastien peut ouvrir ton espace tel que tu le vois, en lecture seule, pour t&apos;aider ou vérifier un problème : il y voit alors tes séances, les analyses et tes échanges avec le coach. Il ne peut rien y modifier ni rien envoyer en ton nom, et chaque ouverture est notée ici.
+            Bastien peut ouvrir ton espace tel que tu le vois, en lecture seule, pour t&apos;aider ou vérifier un problème : il y voit alors tes séances, les analyses et tes échanges avec le coach. Il ne peut rien y modifier ni rien envoyer en ton nom ; il peut seulement relancer une analyse du coach pour toi, sur son propre compte. Chaque ouverture et chaque analyse relancée sont notées ici.
             {viewLog ? (viewLog.length ? <> Dernières ouvertures : {viewLog.slice(0, 5).map((iso) => new Date(iso).toLocaleString("fr-FR", { timeZone: "America/Toronto", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })).join(", ")} (heure de Toronto).</> : " Aucune ouverture pour l'instant.") : null}
+            {viewActions?.length ? <> Analyses relancées : {viewActions.slice(0, 5).map((entry) => `${entry.action} (${new Date(entry.at).toLocaleString("fr-FR", { timeZone: "America/Toronto", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})`).join(", ")}.</> : null}
           </span>
         </li>
         <li><Trash2 size={15} /> <span>Sur simple demande, Bastien supprime ton profil et toutes tes données.</span></li>

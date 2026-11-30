@@ -1,7 +1,7 @@
 import { addDays, startOfIsoWeek } from "@/lib/dates";
 import { formatClock } from "@/lib/formatters";
 import type { AthleteLevel } from "./athlete-level";
-import { primaryGap, type GoalGap } from "./goal-gap";
+import { AVERAGE_WINDOW_WEEKS, primaryGap, type GoalGap } from "./goal-gap";
 import type { GoalMarker } from "./prescription";
 
 /**
@@ -61,7 +61,7 @@ export function regularityPage(runs: PageRun[], today: string, target: number): 
     if (countIn(addDays(currentStart, -7 * week)) >= target) streak += 1;
     else break;
   }
-  const weeksAtTarget = Array.from({ length: 8 }, (_, index) => countIn(addDays(currentStart, -7 * (index + 1)))).filter((count) => count >= target).length;
+  const weeksAtTarget = Array.from({ length: AVERAGE_WINDOW_WEEKS }, (_, index) => countIn(addDays(currentStart, -7 * (index + 1)))).filter((count) => count >= target).length;
   const milestone = STREAK_MILESTONES.find((value) => value > streak) ?? streak + 4;
   const left = Math.max(0, target - thisWeekRuns);
   const runsWord = `${target} sortie${target > 1 ? "s" : ""}`;

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { INTERVAL_INTENSITY_LABELS, paceSeconds, SESSION_KIND_LABELS, sessionTitle, type ActivityMetrics, type DynamicsValues } from "@/lib/engine/activity-metrics";
 import type { ComparisonDeltas } from "@/lib/engine/comparable";
 import { readDynamics } from "@/lib/engine/dynamics-reading";
-import { paceReferenceSentence, SHORT_REP_S, type Prescription, type PrescriptionTarget } from "@/lib/engine/prescription";
+import { comparableReference, paceReferenceSentence, SHORT_REP_S, type Prescription, type PrescriptionTarget } from "@/lib/engine/prescription";
 import { VERDICT_LABELS, type SessionVerdict } from "@/lib/engine/verdict";
 import { thresholdAtZ4Z5Boundary, ZONE_LABELS, zoneOf, zoneRange } from "@/lib/engine/zones";
 import { formatClock, formatDate, formatDistance, formatDuration, formatNumber, formatPace } from "@/lib/formatters";
@@ -209,7 +209,7 @@ export function buildSessionPayload(input: {
   goalLever?: GoalLeverKey | null;
 }) {
   const { session, metrics, deltas, verdict, zones, context } = input;
-  const pistes = sideWork({ metrics, goalLever: input.goalLever ?? null }).map((item) => item.text);
+  const pistes = sideWork({ metrics, goalLever: input.goalLever ?? null, reference: comparableReference(deltas) }).map((item) => item.text);
   // Chaque FC porte sa zone : Claude ne peut plus se tromper de zone.
   const bpm = (value: number | null | undefined): string => {
     if (value == null) return "—";
