@@ -883,3 +883,14 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   chrono (Léa, Claire) ; 2) plan : variantes autres que vélo pour un footing, séance de qualité qui revient quand la
   récupération est bonne, prudence après ≥ 10 jours sans courir ; 3) coach Sonnet : contradictions « rien à corriger » puis
   écart signalé, temps en zones mal lus ; 4) Opus pour Bastien (meilleur partout, 2,2× le coût).
+
+## Foulée : jamais un indicateur absent (1er déc., après-midi, EN LIGNE)
+
+- Bug signalé par Bastien : l'analyse du 29 nov. (sans ceinture) citait un contact au sol et un ratio vertical. Source :
+  la tendance des sorties faciles des semaines précédentes (`tendance_foulee`), attribuée par le coach à la séance.
+- Corrigé : tendance limitée aux indicateurs que la séance mesure (`trendLinesFor`), clé renommée
+  `tendance_foulee_semaines_precedentes`, chaque indicateur de tendance sur ≥ 3 sorties faciles mesurées par période
+  (Bastien porte la ceinture surtout en fractionné ; jamais de mélange avec les fractionnés), garde-fou
+  `findAbsentDynamics` (indicateur cité alors que la séance ne le mesure pas → réponse refusée). Analyse du 29 nov.
+  refaite (1 appel, `regenerate-analyses.ts --activity=…`), propre.
+- Quota : début de cycle, plus de bancs ni d'appels en masse sans demande de Bastien.
