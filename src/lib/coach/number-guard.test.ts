@@ -51,3 +51,15 @@ describe("findStateJudgements", () => {
     expect(findStateJudgements("Un départ frais et facile, la fin aussi facile que le début.")).toEqual([]);
   });
 });
+
+describe("zones : FC voisines et bornes", () => {
+  const zoneOf = (hr: number) => (hr >= 167 ? 5 : hr >= 159 ? 4 : hr >= 149 ? 3 : hr >= 135 ? 2 : 1);
+  it("une zone écrite après une autre FC ne s'applique pas à la première", () => {
+    expect(findZoneContradictions("170 bpm sur la #1, 163 bpm (Z4) sur la #5.", zoneOf)).toEqual([]);
+    expect(findZoneContradictions("170 bpm sur la #1, 150 bpm (Z4) sur la #5.", zoneOf)).toEqual(["150 bpm n'est pas en Z4"]);
+  });
+  it("une borne de zone n'est pas la zone de la FC", () => {
+    expect(findZoneContradictions("FC de 132 bpm, sous le plancher de Z2.", zoneOf)).toEqual([]);
+    expect(findZoneContradictions("FC de 132 bpm (Z2).", zoneOf)).toEqual(["132 bpm n'est pas en Z2"]);
+  });
+});

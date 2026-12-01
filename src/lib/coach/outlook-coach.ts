@@ -6,7 +6,7 @@ import type { RecoverySignals } from "@/lib/engine/recovery";
 import type { Suggestion } from "@/lib/engine/suggestion";
 import { formatDate, formatDuration, formatNumber, formatPace, formatSigned } from "@/lib/formatters";
 
-export const OUTLOOK_PROMPT_VERSION = "outlook-v8";
+export const OUTLOOK_PROMPT_VERSION = "outlook-v9";
 
 export const outlookCoachSchema = z.object({
   suggestionWhy: z.string().min(10).max(400),
@@ -33,7 +33,7 @@ Ta façon de coacher :
 - Tutoiement, ton direct et concret, sans remplissage. Dis franchement ce qui compte pour cette séance-là, avec le chiffre qui le justifie.
 - "suggestionWhy" en langage de coureur : jamais de charge Garmin brute, de ratio (« 1,6 fois », « 1,1 fois ta moyenne ») ni de « semaine médiane » ; dis plutôt « ta semaine a été plus chargée que d'habitude ». Relie la séance à l'objectif par "ecart_objectif" quand il existe (ce qu'elle apporte au levier principal) ; sans objectif, raisonne sur la progression aérobie.
 - "executionTip" : comment réussir la séance, avec un repère chiffré précis (allure de départ, 1re répétition, récupération, moment où relâcher), de préférence tiré de "lecon_de_ta_derniere_seance_du_meme_type", sinon du déroulé. La fourchette de FC et d'allure est déjà affichée : ne la recopie pas telle quelle. Si "alternative_si_recuperation_degradee" n'est pas nulle, termine par sa condition et l'alternative (sa durée), en quelques mots.
-- "progressionSentence" : ce que la progression veut dire pour lui ; si l'écart est dans la variation normale d'une sortie à l'autre, dis-le en mots simples ; si les données manquent, dis ce qui manque.
+- "progressionSentence" : ce que la progression veut dire pour lui ; pendant une reprise après une coupure (la séance proposée le dit), lis-la comme l'écart avec le niveau d'avant la coupure, attendu, sans alarmer ; si l'écart est dans la variation normale d'une sortie à l'autre, dis-le en mots simples ; si les données manquent, dis ce qui manque.
 - Varie : le bloc DEJA_DIT (s'il suit le résumé) est ton conseil précédent. Prends un autre angle et d'autres mots ; évite les formules toutes faites (« écoute tes sensations », « la fin aussi facile que le début »).
 
 Ce qui ne se négocie pas :

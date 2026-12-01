@@ -85,16 +85,23 @@ export function collectText(value: unknown): string {
  */
 export function findZoneContradictions(text: string, zoneOf: (heartRate: number) => number): string[] {
   const issues: string[] = [];
-  const pattern = /(\d{2,3})\s*bpm[^.;:\n]{0,30}?\b(?:Z|zone\s*)([1-5])(?:\s*[–-]\s*Z?([1-5]))?\b/gi;
-  for (const match of text.matchAll(pattern)) {
-    const heartRate = Number(match[1]);
-    const claimed = Number(match[2]);
+  // Chaque FC est lue avec ce qui la suit jusqu'à la FC suivante : une zone écrite après une autre FC ne lui est pas attribuée.
+  const heartRates = [...text.matchAll(/(\d{2,3})\s*bpm/gi)];
+  heartRates.forEach((found, index) => {
+    const start = (found.index ?? 0) + found[0].length;
+    const end = Math.min(heartRates[index + 1]?.index ?? text.length, start + 40);
+    const zoneMatch = /^([^.;:\n]{0,30}?)\b(?:Z|zone\s*)([1-5])(?:\s*[–-]\s*Z?([1-5]))?\b/i.exec(text.slice(start, end));
+    if (!zoneMatch) return;
+    // Zone d'une borne (« sous le plancher de Z2 », « au-dessus du haut de Z2 ») : pas celle de cette FC.
+    if (/\b(sous|au-dessus|plancher|plafond|haut|bas|limite|borne)\b/i.test(zoneMatch[1])) return;
+    const heartRate = Number(found[1]);
+    const claimed = Number(zoneMatch[2]);
     // « Z3–Z4 » : une plage de zones accepte toute FC comprise dans la plage.
-    const claimedHigh = match[3] ? Number(match[3]) : claimed;
+    const claimedHigh = zoneMatch[3] ? Number(zoneMatch[3]) : claimed;
     const zone = zoneOf(heartRate);
     // « 128–148 bpm (Z2) » : la borne haute d'une plage est vérifiée comme les autres.
     if (zone < claimed || zone > claimedHigh) issues.push(`${heartRate} bpm n'est pas en Z${claimed}${claimedHigh !== claimed ? `–Z${claimedHigh}` : ""}`);
-  }
+  });
   return [...new Set(issues)];
 }
 

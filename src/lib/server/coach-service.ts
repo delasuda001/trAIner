@@ -75,7 +75,12 @@ function cached<T>(job: Job<T>): CoachResult<T> {
 }
 
 /** `preparation` : appel lancé par Bastien pour préparer un invité (compté à part, hors plafonds personnels). */
-async function generate<T>(job: Job<T>, options: { preparation?: boolean } = {}): Promise<CoachResult<T>> {
+/**
+ * `operator` : relance décidée par Bastien en ligne de commande (`scripts/regenerate-analyses.ts`, après un changement
+ * des consignes) : comptée comme une préparation, sans les plafonds des invités ni la garde de l'abonnement, que le
+ * script surveille lui-même. Jamais accessible depuis l'interface.
+ */
+async function generate<T>(job: Job<T>, options: { preparation?: boolean; operator?: boolean } = {}): Promise<CoachResult<T>> {
   const hit = cached(job);
   if (hit.status === "ready") return hit;
   const inputHash = hashOf(job as Job<unknown>);
@@ -84,9 +89,9 @@ async function generate<T>(job: Job<T>, options: { preparation?: boolean } = {})
   if (running) return running as Promise<CoachResult<T>>;
   // Plafonds du test familial : vérifiés seulement quand un appel serait réellement fait.
   // Relevé de l'abonnement de moins de 2 min avant de décider (sans token, ≈ 1 s au plus).
-  await refreshRateLimits({ maxAgeMs: 2 * 60_000, waitMs: 4_000 });
-  const quota = checkQuota(undefined, options);
-  const usageKind = options.preparation ? "prepare" : job.kind;
+  if (!options.operator) await refreshRateLimits({ maxAgeMs: 2 * 60_000, waitMs: 4_000 });
+  const quota = options.operator ? { allowed: true as const } : checkQuota(undefined, options);
+  const usageKind = options.preparation || options.operator ? "prepare" : job.kind;
   if (!quota.allowed) return { status: "error", kind: "quota", message: quota.message, freesAt: quota.freesAt };
 
   const task = (async (): Promise<CoachResult<T>> => {
@@ -179,8 +184,10 @@ function goalFreeSessionPayload(activityId: string): unknown {
 
 function sessionJob(analysis: SessionAnalysis): Job<SessionCoachOutput> {
   const payload = sessionPayload(analysis);
-  // Sans levier ouvert vers l'objectif, pas de lien à l'objectif (sinon la même phrase revient à chaque séance).
-  const finalize = (output: SessionCoachOutput): SessionCoachOutput => ("ecart_objectif" in (payload as Record<string, unknown>) ? output : { ...output, goalLink: "" });
+  // Sans objectif renseigné, pas de lien à l'objectif.
+  // Champ réduit à de la ponctuation (« "> », vu une fois au banc) : vidé plutôt qu'affiché.
+  const debris = (value: string | undefined): string | undefined => (value != null && /^[\s"'<>{}[\]().,;:-]*$/.test(value) ? "" : value);
+  const finalize = (output: SessionCoachOutput): SessionCoachOutput => ({ ...output, sideWork: debris(output.sideWork), detail: debris(output.detail) ?? output.detail, goalLink: analysis.goal ? debris(output.goalLink) : "" });
   return { finalize, goalFreePayload: () => goalFreeSessionPayload(analysis.activity.id), normalize: normalizeSessionOutput, zoneOf: (hr: number) => zoneOf(hr, analysis.profile.zones), kind: "session", subject: analysis.activity.id, promptVersion: SESSION_PROMPT_VERSION, payload, system: systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: analysis.context.rhythm.runsPerWeek12w, level: analysis.context.level }), prompt: buildSessionPrompt(payload, recentlySaid("session", analysis.activity.id)), schema: sessionCoachSchema, jsonSchema: sessionCoachJsonSchema as unknown as Record<string, unknown> };
 }
 
@@ -220,6 +227,15 @@ export function prepareSessionCoach(analysis: SessionAnalysis): Promise<CoachRes
 
 export function prepareOutlookCoach(dashboard: Dashboard): Promise<CoachResult<OutlookCoachOutput>> {
   return generate(outlookJob(dashboard), { preparation: true }).then((result) => checkedOutlook(dashboard, result));
+}
+
+/** Relance par l'opérateur (ligne de commande) : voir `generate`. */
+export function regenerateSessionCoach(analysis: SessionAnalysis): Promise<CoachResult<SessionCoachOutput>> {
+  return generate(sessionJob(analysis), { preparation: true, operator: true }).then((result) => checkedSession(analysis, result));
+}
+
+export function regenerateOutlookCoach(dashboard: Dashboard): Promise<CoachResult<OutlookCoachOutput>> {
+  return generate(outlookJob(dashboard), { preparation: true, operator: true }).then((result) => checkedOutlook(dashboard, result));
 }
 
 export function readOutlookCoach(dashboard: Dashboard): CoachResult<OutlookCoachOutput> {

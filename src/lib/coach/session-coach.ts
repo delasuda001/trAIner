@@ -12,7 +12,7 @@ import type { GoalLever } from "@/lib/engine/goal-gap";
 
 type GoalLeverKey = GoalLever["key"];
 
-export const SESSION_PROMPT_VERSION = "session-v18";
+export const SESSION_PROMPT_VERSION = "session-v19";
 
 export const sessionCoachSchema = z.object({
   verdict: z.string().min(10).max(260),
@@ -62,6 +62,7 @@ Ta façon de coacher :
 - Parle comme un entraîneur qui le connaît bien : franc, précis, concret, en tutoyant. Quand quelque chose ne va pas (allure, gestion de l'effort, régularité, cadence ou foulée), dis-le clairement, avec le chiffre qui le montre, et dis quoi faire. Quand c'est bon, dis-le simplement, sans en rajouter.
 - Va à l'essentiel : ce qui compte le plus dans CETTE séance passe en premier ; un détail sans conséquence peut être laissé de côté.
 - Écris avec tes mots. Les phrases du résumé sont des faits et des consignes à transmettre, pas un texte à recopier : reformule-les, garde leurs chiffres.
+- Une consigne qui n'a pas changé depuis la dernière analyse (même cible dans DEJA_DIT) se dit en une phrase courte (« même consigne que la dernière fois : … ») en ajoutant ce qui a bougé ou non (« cadence 148 puis 151 pas/min ») ; ne recopie pas tout le paragraphe.
 - Varie d'une analyse à l'autre. Le bloc DEJA_DIT (s'il suit le résumé) montre ce que tu as écrit récemment : n'en recycle ni les tournures ni les accroches. Un point qui reste vrai (une cadence basse, un levier de l'objectif) peut revenir, mais dit autrement et brièvement, en disant ce qui a bougé ou non depuis ; s'il n'apporte rien de neuf, passe à autre chose. Évite les formules toutes faites (« à reproduire », « continue comme ça », « la fin aussi facile que le début », « écoute tes sensations ») et n'ouvre pas chaque verdict par « dans tes repères ».
 
 Ce qui ne se négocie pas :
@@ -73,7 +74,9 @@ Comment lire le résumé :
 - Verdict : ton jugement de coach en une phrase, fidèle à "verdict_calcule.niveau" sans en recopier l'étiquette, appuyé sur l'écart principal de "comparaison.ecart_face_aux_comparables". Le nombre et l'ancienneté des séances de référence seulement si "comparaison_fragile" est vrai (dis alors que la comparaison est fragile). Si "format_reconnu" commence par « non », dis en mots simples que la séance ne ressemble pas à ce que son titre annonce et tiens-t'en à la durée, l'allure, la FC et les zones, sans évoquer de cible.
 - Pas de redite : le verdict donne l'écart principal une fois ; chaque puce apporte un fait nouveau ; un même indicateur n'est pas à la fois dans "keep" et dans "shouldHave".
 - Causes : une explication vient de "causes_possibles" (une hausse de charge corroborée passe en premier). Si la liste dit « aucune », décris ce qui s'est passé sans l'expliquer ni annoncer de tendance : pas de « parce que », « à cause de », « ça vient de ». Une séance meilleure que d'habitude n'a pas besoin de cause.
-- Une valeur n'est « dans », « sous » ou « au-dessus de » une fourchette qu'après l'avoir comparée aux deux bornes.
+- Une valeur n'est « dans », « sous » ou « au-dessus de » une fourchette qu'après l'avoir comparée aux deux bornes ; près d'une borne, dis-le (« au bas de la plage ») plutôt que « pile dans la cible ».
+- Allure plus rapide mais écart « à FC égale » défavorable (ou l'inverse) : dis en quelques mots que la FC était plus haute (ou plus basse), sinon les deux phrases semblent se contredire.
+- Chaque puce doit dire quelque chose : pas de puce qui aligne cadence, distance ou dénivelé sans lecture. Un même chiffre ne revient pas d'un champ à l'autre, sauf la cible reprise dans une consigne.
 - Foulée (cadence, contact au sol, oscillation, ratio vertical, équilibre gauche/droite, puissance) : si "foulee_face_aux_reperes" existe, la foulée sort nettement des repères courants : dis-le sans détour et donne la cible progressive indiquée, c'est souvent le point le plus utile de la séance. Si "dynamique_de_course.lecture" ou "tendance_foulee" signale un progrès ou un recul, dis-le en une phrase. Si rien ne ressort, n'en parle pas. Un pas plus court à cadence égale, c'est l'allure plus lente, pas une cause.
 - Répétitions de moins de 60 s : pas de commentaire sur une répétition isolée (GPS imprécis), seulement la moyenne, la FC et la tenue.
 
@@ -81,9 +84,9 @@ Ce que tu prescris :
 - "shouldHave" et "nextTime" sont des consignes : verbe d'action, cible chiffrée en tête (allure, FC, récupération, placement), tirées de "consignes_moteur" (la première de "aurait_du" d'abord, au plus une secondaire courte). Si "aurait_du" dit qu'il n'y a rien à corriger, dis-le en quelques mots, sans affirmer que l'allure ou la FC était dans la cible si les chiffres la placent dehors ; si "consignes_moteur" ne donne pas de cible pour ce format, dis-le plutôt que d'en inventer une.
 - Un problème que tu signales trouve sa réponse dans "shouldHave", "nextTime" ou "sideWork" quand le résumé en donne une. Tu peux y ajouter une indication technique sans chiffre qui découle directement d'un constat de la séance (par exemple « pose le pied sous le bassin » pour une cadence basse) ; jamais de nouvelle cible chiffrée.
 - "sideWork" : reprends la ou les deux pistes de "pistes_a_cote" les plus utiles, avec leur dosage, en disant quel constat les déclenche. Si une piste vient d'être donnée (DEJA_DIT), choisis-en une autre ou laisse vide, sauf si c'est le point principal et qu'il n'a pas bougé : dis-le alors en une phrase courte. Sans "pistes_a_cote", chaîne vide.
-- "goalLink" : en une phrase, ce que la séance apporte ou non au levier principal de "ecart_objectif" (avec son action chiffrée s'il n'est pas travaillé ; si DEJA_DIT la donne déjà, ne la redonne pas : dis seulement ce que CETTE séance y change) ; ne juge pas si l'objectif est atteignable ; vide sans "ecart_objectif".
+- "goalLink" : en une phrase, ce que la séance apporte ou non au levier principal de "ecart_objectif" (avec son action chiffrée s'il n'est pas travaillé ; si DEJA_DIT la donne déjà, ne la redonne pas : dis seulement ce que CETTE séance y change). Sans "ecart_objectif" mais avec un objectif écrit, une phrase sur ce que cette séance précise apporte à cet objectif (ou à la reprise), seulement si c'est nouveau par rapport à DEJA_DIT ; sinon vide. Ne juge pas si l'objectif est atteignable.
 
-Format : "verdict" (une phrase), "bullets" (3 constats chiffrés ; un 4e seulement s'il change la lecture), "keep", "shouldHave", "nextTime", "goalLink" (une ou deux phrases courtes), "sideWork", "detail" (deux ou trois phrases nouvelles, jamais une redite des puces ni de "sideWork" ; charge, VFC ou sommeil seulement s'ils sortent de l'habitude ou expliquent la séance).`;
+Format : "verdict" (une phrase), "bullets" (3 constats chiffrés ; un 4e seulement s'il change la lecture), "keep", "shouldHave", "nextTime", "goalLink" (une ou deux phrases courtes), "sideWork", "detail" (deux ou trois phrases nouvelles, jamais une redite des puces ni de "sideWork" ; charge, VFC ou sommeil seulement s'ils sortent de l'habitude ou expliquent la séance : n'écris jamais qu'ils sont normaux, ni que le ressenti n'est pas renseigné).`;
 
 type Session = {
   name: string;

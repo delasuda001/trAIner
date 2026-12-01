@@ -23,4 +23,11 @@ describe("consignes du coach selon le profil", () => {
   it("dit quand le rythme n'est pas encore connu", () => {
     expect(rhythmPhrase(null)).toContain("pas encore connu");
   });
+
+  it("débutant : registre simple ajouté, invité confirmé inchangé", () => {
+    const beginner = systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: false, runsPerWeek12w: 3, level: "beginner" });
+    expect(beginner).toContain("coureur qui débute");
+    expect(beginner).toContain("allure où l'on peut parler");
+    expect(systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: false, runsPerWeek12w: 3, level: "confirmed" })).not.toContain("allure où l'on peut parler");
+  });
 });

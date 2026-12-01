@@ -36,9 +36,9 @@ function payloadFor(reps: number) {
 }
 
 describe("charge utile du débrief", () => {
-  it("reste sous ~3 300 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition ; session-v18 : +~250, consignes réécrites en conseils plutôt qu'en interdits, garde-fous de vocabulaire et de frontière médicale)", () => {
+  it("reste sous ~3 600 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition ; session-v18 : +~250, consignes réécrites en conseils plutôt qu'en interdits, garde-fous de vocabulaire et de frontière médicale ; session-v19 : +~250, consigne inchangée en une phrase, lien à un objectif écrit, bornes, puces sans remplissage)", () => {
     const size = buildSessionPrompt(payloadFor(20)).length + SESSION_SYSTEM_PROMPT.length;
-    expect(size / 3.2).toBeLessThan(3300);
+    expect(size / 3.2).toBeLessThan(3600);
   });
 
   it("détaille au plus 8 répétitions", () => {

@@ -32,8 +32,15 @@ export function systemPromptFor(base: string, athlete: AthleteForPrompt): string
   if (!intro) throw new Error("Consigne du coach : phrase de présentation introuvable, mettre à jour coach/athlete.ts.");
   const guest = base
     .replace(intro, `Tu es le coach de course à pied ${LEVEL_WORDS[athlete.level ?? "confirmed"]} ${rhythmPhrase(athlete.runsPerWeek12w)}. Tu le tutoies.`);
-  return guest;
+  // Débutant : langage simple, un point clé, repères sans montre. Ajouté seulement pour lui (aucun autre texte ne change).
+  return athlete.level === "beginner" ? `${guest}\n\n${BEGINNER_REGISTER}` : guest;
 }
+
+const BEGINNER_REGISTER = `Il débute : écris pour un coureur qui ne connaît pas le vocabulaire.
+- Commence par une phrase encourageante et concrète, puis UN point clé, dit simplement.
+- Peu de chiffres : l'allure, la FC et la durée qui comptent, pas la dérive, la VFC ni la charge.
+- Explique ce que tu emploies : la Z2, c'est l'allure où l'on peut parler en phrases complètes ; donne ce repère sans montre quand tu demandes de ralentir.
+- Une séance « au seuil » qu'il croyait facile : dis-lui simplement que c'était plus dur qu'un footing, sans jargon.`;
 
 /** Prénom utilisé dans le fil de questions (« Question de … »). */
 export function askerLabel(athlete: AthleteForPrompt): string {
