@@ -837,3 +837,30 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   continu à allure course pas plafonné à la durée de la course, objectif chrono jamais remis en question quand le repère
   le bat largement, coureur « confirmé » épars (1 sortie / 10 jours) toujours en Z3 non repris.
 
+
+## Programme d'évaluation du coach (1er déc., nuit, branche `claude/project-thread-yxvj9w`, EN LIGNE `2ce1225`)
+
+- `scripts/coach-eval.ts run --out=data/test/eval/<nom>` (TEST seulement) : cas = 2 dernières séances + conseil du jour des
+  profils fictifs et 6 séances + conseil de Bastien ; bras « modèle » ou « modèle@variante » (prompt de `bench/variants/`) ;
+  contrôles gratuits (garde-fou des chiffres, `src/lib/eval/expectations.ts` : jargon, frontière médicale, formules toutes
+  faites, attentes par scénario), juge Opus à l'aveugle (exactitude, utilité, franchise, clarté), coût et latence ;
+  `--resume` après un arrêt de quota (arrêt auto à 85 % de la fenêtre 5 h), `--compare=<dossier>:<bras>` pour juger contre un
+  passage précédent. Rapports : `data/test/eval/2026-12-01-a|b/rapport.md`.
+- Résultats (31 cas) : consignes v18 nettement devant v17 (juge 4,1/4,2/4,0/3,8 contre 3,6/3,5/3,2/3,2 ; 17 verdicts en
+  gabarit et 17 attentes ratées pour v17, 0 pour v18). Opus : meilleur sur 15 cas sur 31 contre 9 pour Sonnet, surtout en
+  clarté et franchise, mais 2,2 fois le coût et 2 fois la latence (13 s). Haiku : nettement derrière, 8 attentes ratées.
+  v19 contre v18 (Sonnet) : utilité 3,9 contre 3,6, franchise 3,9 contre 3,7, exactitude stable. Le juge varie d'un passage
+  à l'autre (mêmes sorties notées différemment) : ne lire que les écarts nets.
+- Personas (4 coureurs fictifs lisant les analyses) : répétitions d'une séance à l'autre, jargon pour la débutante, lien à
+  l'objectif vide sans objectif chiffré, signaux du matin « normaux » répétés, reprise lue comme une régression. Traité en
+  v19 (registre débutant ajouté au prompt pour un niveau « débutant », `athlete.ts`).
+- Performance : moteur 1 à 20 ms (page séance, tableau de bord, 326 courses), coach 4 à 10 s (Sonnet), refus du garde-fou
+  ~4 sur 120 appels réels ; faux positifs du garde-fou des zones corrigés (zone d'une autre FC ou d'une borne).
+- `scripts/regenerate-analyses.ts` (`--dry-run`, `--days=42`) : relance par l'opérateur des analyses déjà faites et du
+  conseil du jour de chaque profil actif, hors plafonds des invités, arrêt à 95 % de l'abonnement. Refusé à l'assistant par le
+  mode automatique : à lancer par Bastien sur la prod (23 appels environ le 1er déc.).
+- Chat des personas : `synthetic-profiles.ts chat --out=…` (questions dans `PERSONA_QUESTIONS`), bloqué la nuit du 1er déc.
+  par la garde des invités (abonnement à 73 % sur 7 jours, seuil 70 %).
+- Axes suivants : séance « tempo en sandwich » non reconnue ; continu à allure course non plafonné ; objectif chrono jamais
+  recalé quand le repère le bat largement ; progression marathon (allure spécifique) ; répétition encore présente quand
+  DEJA_DIT est long ; Opus pour Bastien à décider (Paramètres → modèle du coach).
