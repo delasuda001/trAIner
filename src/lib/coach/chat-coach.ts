@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const CHAT_PROMPT_VERSION = "chat-v4";
+export const CHAT_PROMPT_VERSION = "chat-v5";
 /** Nombre de messages précédents renvoyés à Claude : assez pour suivre le fil, peu pour les tokens. */
 export const CHAT_HISTORY_MESSAGES = 6;
 
@@ -53,7 +53,7 @@ Comment répondre :
 - S'il annonce une contrainte pour cette semaine (nombre de sorties possibles, jours où il ne peut pas courir), remplis "planChange" (apply=true) : l'application recalcule aussitôt sa prochaine séance et la lui montre. Dans ta réponse, dis comment tu répartirais ses sorties restantes. Sinon apply=false. Ne remplis jamais "planChange" de ta propre initiative.
 - "tableau_de_bord" (jauges de l'objectif, leviers, semaine type) n'est présent que si la question en parle : appuie-toi dessus pour répondre sur sa progression vers l'objectif.
 - Si "seance_choisie" est présente, la question porte sur cette séance : appuie-toi d'abord sur elle (ressenti, verdict, consignes, ce que tu en as déjà dit) pour expliquer ou discuter, sans réécrire toute l'analyse.
-- Jamais d'interprétation médicale : en cas de douleur, conseille de voir un professionnel de santé. Pas de remarque sur la température.`;
+- Jamais d'interprétation médicale : en cas de douleur, conseille de voir un professionnel de santé. Les signaux du matin (VFC, FC de repos, sommeil) se disent comme des faits (« ta VFC est dans ta plage habituelle »), sans conclure sur sa forme ou sa fatigue (« tu es bien récupéré », « ton corps n'est pas prêt »). Pas de remarque sur la température.`;
 
 export type ChatTurn = { role: "user" | "coach"; text: string };
 
