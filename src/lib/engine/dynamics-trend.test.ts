@@ -56,3 +56,18 @@ describe("tendance jointe à une séance", () => {
     expect(trendLinesFor(trend, { dynamics: null })).toEqual([]);
   });
 });
+
+describe("tendance : indicateur peu mesuré", () => {
+  it("contact au sol mesuré sur 2 footings seulement (ceinture portée surtout en fractionné) : pas de ligne", async () => {
+    const { dynamicsTrend } = await import("./dynamics-trend");
+    const today = "2026-11-30";
+    const run = (daysAgo: number, gct: number | null) => {
+      const date = new Date(Date.parse(`${today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10);
+      const values = { cadenceSpm: 160, groundContactMs: gct, verticalOscillationMm: null, verticalRatioPct: null, stepLengthM: null };
+      return { localDate: date, metrics: { family: "easy" as const, structure: "continuous" as const, mainSpeedMps: 2.7, dynamics: { ...values, basis: "running" as const, early: values, late: values } } };
+    };
+    const runs = [run(70, 300), run(60, null), run(50, null), run(40, null), run(20, 280), run(15, null), run(10, null), run(5, null)];
+    const trend = dynamicsTrend(runs, today);
+    expect(trend?.byMetric.some((line) => line.metric === "groundContactMs")).toBe(false);
+  });
+});

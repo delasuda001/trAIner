@@ -4,7 +4,9 @@ import type { ActivityMetrics } from "./activity-metrics";
 import { median, present, round } from "./stats";
 
 /**
- * Tendance de la foulée sur les sorties faciles : les 4 dernières semaines face aux 8 d'avant.
+ * Tendance de la foulée sur les sorties faciles : les 4 dernières semaines face aux 8 d'avant. Uniquement des
+ * sorties faciles ou longues continues entre elles (jamais mêlées à des fractionnés, où la foulée change avec la
+ * vitesse), et chaque indicateur sur au moins 3 sorties qui le mesurent dans chaque période.
  * Pour le coach, une ligne seulement quand un progrès ou un recul ressort, à allure comparable
  * (la cadence, le contact au sol et le pas dépendent d'abord de la vitesse). Jamais de norme
  * universelle : uniquement ses propres valeurs. Pur, testé.
@@ -39,7 +41,12 @@ const BALANCE_PT = 1;
 const POWER_PCT = 4;
 
 function valuesOf(runs: TrendRun[]): TrendValues {
-  const pick = (read: (run: TrendRun) => number | null | undefined) => median(present(runs.map(read)));
+  // Chaque indicateur sur ses propres mesures, et seulement s'il est mesuré sur au moins 3 sorties de la période :
+  // une ceinture portée surtout en fractionné ne laisse que quelques footings mesurés, trop peu pour une tendance.
+  const pick = (read: (run: TrendRun) => number | null | undefined) => {
+    const values = present(runs.map(read));
+    return values.length >= MIN_RUNS ? median(values) : null;
+  };
   return {
     cadenceSpm: pick((run) => run.metrics.dynamics?.cadenceSpm),
     groundContactMs: pick((run) => run.metrics.dynamics?.groundContactMs),
