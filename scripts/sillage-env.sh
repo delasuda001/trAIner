@@ -59,7 +59,9 @@ start_test() {
 
 copy_db() { # copie cohérente d'une base SQLite ouverte (sauvegarde en ligne, lecture seule sur la source)
   rm -f "$2" "$2-wal" "$2-shm"
-  sqlite3 "file:$1?mode=ro" ".backup '$2'"
+  # Lecture seule d'abord ; une base WAL sans connexion ouverte (pas de -shm) ne s'ouvre pas ainsi : ouverture normale
+  # (la sauvegarde ne fait que lire).
+  sqlite3 "file:$1?mode=ro" ".backup '$2'" 2>/dev/null || sqlite3 "$1" ".backup '$2'"
 }
 
 case "${1:-status}" in
