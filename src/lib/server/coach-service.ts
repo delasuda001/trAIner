@@ -2,7 +2,7 @@ import "server-only";
 
 import type { z } from "zod";
 import { primaryGap } from "@/lib/engine/goal-gap";
-import { getLlmClient } from "@/lib/coach";
+import { currentCoachModel, getLlmClient } from "@/lib/coach";
 import { createClaudeAgentClient } from "@/lib/coach/claude-agent-client";
 import { LLM_FAILURE_MESSAGES, LlmError, type LlmClient, type LlmFailureKind } from "@/lib/coach/llm";
 import { buildWeeklyPrompt, WEEKLY_MODEL, WEEKLY_PROMPT_VERSION, WEEKLY_SYSTEM_PROMPT, weeklyReviewJsonSchema, weeklyReviewSchema, type WeeklyReview } from "@/lib/coach/weekly-review";
@@ -62,16 +62,49 @@ function storedHash(job: Job<unknown>): string {
   return storedFingerprint(job.promptVersion, job.payload, job.goalFreePayload?.() ?? null);
 }
 
-function cached<T>(job: Job<T>): CoachResult<T> {
-  const latest = createCoachOutputRepository().latest(job.kind, job.subject);
+/** Le modèle d'une sortie enregistrée (« claude-opus-5-5 ») correspond-il au modèle choisi (« opus ») ? */
+export function sameModel(stored: string, chosen: string): boolean {
+  return stored.toLowerCase().includes(chosen.toLowerCase());
+}
+
+/**
+ * Sortie en cache pour ce job. `model` : modèle voulu (celui du coach par défaut, ou une version demandée pour
+ * comparer) ; une analyse faite avec un autre modèle s'affiche « à mettre à jour », avec de quoi la refaire. Les jobs à
+ * modèle imposé (bilan hebdomadaire, `job.client`) ne regardent pas le modèle.
+ */
+function cached<T>(job: Job<T>, model: string | null = job.client ? null : currentCoachModel()): CoachResult<T> {
+  const rows = createCoachOutputRepository().history(job.kind, job.subject);
+  const latest = rows[0];
   if (!latest) return { status: "missing" };
-  const raw: unknown = JSON.parse(latest.outputJson);
-  const output = job.normalize ? job.normalize(raw) : (raw as T);
+  const read = (row: (typeof rows)[number]) => {
+    const raw: unknown = JSON.parse(row.outputJson);
+    return job.normalize ? job.normalize(raw) : (raw as T);
+  };
+  const mine = model ? rows.find((row) => sameModel(row.model, model)) : latest;
+  const shown = mine ?? latest;
+  const output = read(shown);
   if (output == null) return { status: "missing" };
-  // Données modifiées depuis (ressenti, nouvelles séances…) : on garde l'ancienne analyse sous la main pour l'afficher comme « à mettre à jour ».
-  const match = fingerprintMatch(latest.inputHash, job.promptVersion, job.payload, job.goalFreePayload);
-  if (!match) return { status: "missing", previous: { output, model: latest.model, createdAt: latest.createdAt, promptVersion: latest.promptVersion } };
-  return { status: "ready", output, model: latest.model, createdAt: latest.createdAt, ...(match === "goal-free" ? { goalStale: true } : {}) };
+  // Données modifiées depuis (ressenti, nouvelles séances…) ou autre modèle : on garde l'analyse sous la main pour l'afficher comme « à mettre à jour ».
+  const match = mine ? fingerprintMatch(mine.inputHash, job.promptVersion, job.payload, job.goalFreePayload) : null;
+  if (!match) return { status: "missing", previous: { output, model: shown.model, createdAt: shown.createdAt, promptVersion: shown.promptVersion } };
+  return { status: "ready", output, model: shown.model, createdAt: shown.createdAt, ...(match === "goal-free" ? { goalStale: true } : {}) };
+}
+
+export type CoachVersion = { model: string; createdAt: string; current: boolean };
+
+/** Dernière analyse d'un sujet par modèle, avec les consignes en place : de quoi comparer les modèles. */
+export function coachVersions(kind: "session" | "outlook", subject: string): CoachVersion[] {
+  const promptVersion = kind === "session" ? SESSION_PROMPT_VERSION : OUTLOOK_PROMPT_VERSION;
+  const chosen = currentCoachModel();
+  const seen = new Set<string>();
+  const versions: CoachVersion[] = [];
+  for (const row of createCoachOutputRepository().history(kind, subject)) {
+    const family = ["opus", "sonnet", "haiku"].find((name) => sameModel(row.model, name)) ?? row.model;
+    if (row.promptVersion !== promptVersion || seen.has(family)) continue;
+    seen.add(family);
+    versions.push({ model: family, createdAt: row.createdAt, current: family === chosen });
+  }
+  return versions;
 }
 
 /** `preparation` : appel lancé par Bastien pour préparer un invité (compté à part, hors plafonds personnels). */
@@ -201,8 +234,8 @@ function outlookJob(dashboard: Dashboard): Job<OutlookCoachOutput> {
 }
 
 /** Lecture seule : jamais d'appel à Claude au chargement d'une page. */
-export function readSessionCoach(analysis: SessionAnalysis): CoachResult<SessionCoachOutput> {
-  return cached(sessionJob(analysis));
+export function readSessionCoach(analysis: SessionAnalysis, model?: string | null): CoachResult<SessionCoachOutput> {
+  return cached(sessionJob(analysis), model ?? currentCoachModel());
 }
 
 export function generateSessionCoach(analysis: SessionAnalysis): Promise<CoachResult<SessionCoachOutput>> {

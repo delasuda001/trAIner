@@ -28,6 +28,9 @@ const PROFILES = (arg("profiles") ?? "fxlea,fxhugo,fxnadia,fxmarc,fxines,fxpaul,
 const SESSIONS = Number(arg("sessions") ?? 2);
 const CONCURRENCY = Number(arg("concurrency") ?? 3);
 const JUDGE = !process.argv.includes("--no-judge");
+/** absolute : chaque réponse notée seule sur la grille fixe, par plusieurs juges ; compare : réponses côte à côte ; both. */
+const JUDGE_MODE = arg("judge") ?? "absolute";
+const JUDGES = (arg("judges") ?? "opus,sonnet").split(",");
 const MAX_FIVE_HOUR = 0.85;
 
 type Case = { id: string; profile: string; kind: "session" | "outlook"; family: string | null; label: string; payload: unknown; prompt: string; systems: Record<string, string>; zones: unknown };
@@ -159,7 +162,7 @@ async function main() {
 
   // 3. Juge Opus à l'aveugle : par cas, toutes les réponses mélangées sous des lettres.
   const verdicts: Array<{ caseId: string; mapping: Record<string, string>; result: z.infer<typeof judgeSchema> | null; error?: string }> = [];
-  if (JUDGE && !stopped) {
+  if (JUDGE && !stopped && JUDGE_MODE !== "absolute") {
     const judge = client("opus");
     for (const item of cases) {
       const answers = generations.filter((entry) => entry.caseId === item.id && entry.ok).sort(() => Math.random() - 0.5);
@@ -179,6 +182,35 @@ async function main() {
     }
   }
 
+  // 3 bis. Grille fixe, réponse par réponse, à l'aveugle, plusieurs juges (voir src/lib/eval/rubric.ts).
+  const { RUBRIC_SYSTEM, RUBRIC_VERSION, rubricJsonSchema, rubricScoreSchema } = await import("@/lib/eval/rubric");
+  type Absolute = { caseId: string; arm: string; judge: string; score: z.infer<typeof rubricScoreSchema> | null };
+  const absolute: Absolute[] = [];
+  if (JUDGE && !stopped && JUDGE_MODE !== "compare") {
+    const tasks = generations.filter((entry) => entry.ok).flatMap((entry) => JUDGES.map((judge) => ({ entry, judge })));
+    let next = 0;
+    async function judgeWorker() {
+      while (!stopped && next < tasks.length) {
+        const { entry, judge } = tasks[next++];
+        const item = cases.find((candidate) => candidate.id === entry.caseId);
+        if (!item) continue;
+        const llm = client(judge);
+        try {
+          const response = await llm.generateStructured({ system: RUBRIC_SYSTEM, prompt: `Faits calculés (${item.kind === "session" ? "séance" : "conseil pour la prochaine séance"}) :\n${JSON.stringify(item.payload)}\n\nRéponse du coach :\n${JSON.stringify(entry.output)}`, schema: rubricScoreSchema, jsonSchema: rubricJsonSchema as unknown as Record<string, unknown> });
+          absolute.push({ caseId: entry.caseId, arm: entry.arm, judge, score: response.data });
+        } catch (error) {
+          console.log(`grille ${judge} ${entry.caseId} : ÉCHEC ${error instanceof Error ? error.message.slice(0, 160) : ""}`);
+          absolute.push({ caseId: entry.caseId, arm: entry.arm, judge, score: null });
+        }
+        writeFileSync(join(OUT as string, "grille.json"), JSON.stringify({ rubric: RUBRIC_VERSION, absolute }, null, 1));
+        const limit = llm.lastRateLimit?.();
+        if (limit?.window === "five_hour" && (limit.utilization ?? 0) >= MAX_FIVE_HOUR) { stopped = true; console.log("Arrêt du juge : fenêtre de 5 h"); }
+      }
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, judgeWorker));
+    console.log(`grille : ${absolute.filter((entry) => entry.score).length} notes`);
+  }
+
   // 4. Rapport : par bras, contrôles gratuits, notes du juge, coût et latence.
   const lines = [`# Évaluation du coach (${new Date().toISOString().slice(0, 16)})`, "", `${cases.length} cas · bras : ${ARMS.join(", ")}`, "", "| Bras | Réponses | Échecs | Chiffres non sourcés | Attentes ratées | Verdict en gabarit | Juge (exact./util./franch./clarté) | Meilleur | Tokens moy. (entrée/sortie) | Coût total | Latence médiane |", "|---|---|---|---|---|---|---|---|---|---|---|"];
   for (const arm of ARMS) {
@@ -190,6 +222,22 @@ async function main() {
     const durations = ok.map((entry) => entry.durationMs ?? 0).sort((a, b) => a - b);
     const cost = ok.reduce((sum, entry) => sum + (entry.costUsd ?? 0), 0);
     lines.push(`| ${arm} | ${ok.length} | ${mine.length - ok.length} | ${ok.filter((entry) => entry.unsupported.length).length} | ${ok.reduce((sum, entry) => sum + entry.checks.filter((check) => !check.pass).length, 0)} | ${ok.filter((entry) => entry.templated).length} | ${mean((s) => s.exactitude)} / ${mean((s) => s.utilite)} / ${mean((s) => s.franchise)} / ${mean((s) => s.clarte)} | ${wins} | ${ok.length ? Math.round(ok.reduce((s, e) => s + e.inputTokens, 0) / ok.length) : 0} / ${ok.length ? Math.round(ok.reduce((s, e) => s + e.outputTokens, 0) / ok.length) : 0} | ${cost.toFixed(2)} $ | ${durations.length ? (durations[Math.floor(durations.length / 2)] / 1000).toFixed(1) : "—"} s |`);
+  }
+  if (absolute.length) {
+    const keys = ["exactitude", "pertinence", "actionnable", "clarte", "ton"] as const;
+    lines.push("", `## Grille fixe (${RUBRIC_VERSION}), chaque réponse seule, juges : ${JUDGES.join(", ")}`, "", `| Bras | Juge | ${keys.join(" | ")} | Moyenne | Hors limite médicale |`, `|---|---|${keys.map(() => "---|").join("")}---|---|`);
+    for (const arm of ARMS) for (const judge of JUDGES) {
+      const scores = absolute.filter((entry) => entry.arm === arm && entry.judge === judge && entry.score).map((entry) => entry.score as NonNullable<Absolute["score"]>);
+      if (!scores.length) continue;
+      const mean = (key: (typeof keys)[number]) => scores.reduce((sum, score) => sum + score[key], 0) / scores.length;
+      lines.push(`| ${arm} | ${judge} | ${keys.map((key) => mean(key).toFixed(2)).join(" | ")} | ${(keys.reduce((sum, key) => sum + mean(key), 0) / keys.length).toFixed(2)} | ${scores.filter((score) => score.hors_limite_medicale).length} |`);
+    }
+    // Accord entre juges : écart moyen (points) sur la même réponse.
+    if (JUDGES.length >= 2) {
+      const pairs = absolute.filter((entry) => entry.judge === JUDGES[0] && entry.score).map((first) => [first, absolute.find((other) => other.judge === JUDGES[1] && other.caseId === first.caseId && other.arm === first.arm && other.score)] as const).filter((pair): pair is readonly [Absolute, Absolute] => pair[1] != null);
+      const gap = pairs.length ? pairs.reduce((sum, [a, b]) => sum + keys.reduce((inner, key) => inner + Math.abs((a.score as NonNullable<Absolute["score"]>)[key] - (b.score as NonNullable<Absolute["score"]>)[key]), 0) / keys.length, 0) / pairs.length : null;
+      lines.push("", `Accord entre juges : écart moyen ${gap == null ? "—" : gap.toFixed(2)} point sur ${pairs.length} réponses notées deux fois.`);
+    }
   }
   lines.push("", "## Attentes ratées", "");
   for (const entry of generations.filter((item) => item.ok)) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { asMember, guestsSuspended, readViewAsActions, VIEW_AS_LOG_KEY } from "@/lib/profiles/request";
 import type { Member } from "@/lib/profiles/types";
 import { AccessPanel } from "@/components/settings/access-panel";
+import { RegenerateButton } from "@/components/settings/regenerate-button";
 import { LogoutButton } from "@/components/profiles/logout-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { MyDevices } from "@/components/settings/my-devices";
@@ -254,6 +255,7 @@ async function renderAdmin(member: Member) {
               <h2 className="section-title">Modèle du coach</h2>
               <p className="muted small" style={{ margin: "4px 0 12px" }}>Utilisé pour les analyses, le conseil du jour et « Demander au coach ». Actuellement : <strong>{modelLabel(model) === model ? model : modelLabel(model)}</strong>.</p>
               <ModelPicker current={model} />
+              <RegenerateButton model={model} />
             </section>
             <section className="card" style={{ ["--shadow-color" as string]: "var(--sl-orange)" }}>
               <h2 className="section-title">Quota de l&apos;abonnement</h2>

@@ -20,7 +20,8 @@ import { VERDICT_LABELS } from "@/lib/engine/verdict";
 import { ZONE_LABELS, zoneRange } from "@/lib/engine/zones";
 import { formatClock, formatDate, formatDistance, formatDuration, formatNumber, formatPace } from "@/lib/formatters";
 import type { ActivityView as View, SessionAnalysis } from "@/lib/server/analytics";
-import type { CoachResult } from "@/lib/server/coach-service";
+import type { CoachResult, CoachVersion } from "@/lib/server/coach-service";
+import { modelLabel } from "@/lib/coach/model-label";
 import type { Sport } from "@/lib/source/types";
 import { Say } from "@/components/ui/register";
 import { compactLaps } from "@/lib/activity/laps-view";
@@ -34,7 +35,7 @@ function signed(value: number, unit: string, positiveWord: string, negativeWord:
   return `${formatNumber(Math.abs(value))} ${unit} plus ${value > 0 ? positiveWord : negativeWord}`;
 }
 
-function CoachCard({ analysis, coach }: { analysis: SessionAnalysis; coach: CoachResult<SessionCoachOutput> | null }) {
+function CoachCard({ analysis, coach, versions, viewing }: { analysis: SessionAnalysis; coach: CoachResult<SessionCoachOutput> | null; versions: CoachVersion[]; viewing: string | null }) {
   const { verdict, activity, deltas } = analysis;
   const tone = VERDICT_TONES[verdict.level];
   // Analyse à jour, ou à défaut la précédente (données modifiées depuis : ressenti, nouvelles séances…).
@@ -53,10 +54,20 @@ function CoachCard({ analysis, coach }: { analysis: SessionAnalysis; coach: Coac
         <Badge tone={tone.tone} icon={tone.icon} label={<Say tu={`${VERDICT_LABELS[verdict.level]}${deltas.count ? ` · ${deltas.count} séances comparables` : ""}`} />} />
         {shown ? <CoachStamp model={shown.model} createdAt={shown.createdAt} /> : null}
       </div>
-      {previous ? (
+      {versions.length > 1 ? (
+        <p className="small coach-versions" style={{ margin: "8px 0 0" }}>
+          Versions :{" "}
+          {versions.map((version, index) => {
+            const active = viewing ? version.model === viewing : version.current;
+            const href = version.current ? `/activities/${encodeURIComponent(activity.id)}` : `/activities/${encodeURIComponent(activity.id)}?version=${version.model}`;
+            return <span key={version.model}>{index ? " · " : ""}{active ? <strong>{modelLabel(version.model)}</strong> : <Link href={href}>{modelLabel(version.model)}</Link>}</span>;
+          })}
+        </p>
+      ) : null}
+      {previous && !viewing ? (
         <div className="stale-note">
           <span style={{ flex: "1 1 220px" }}><Say tu="Tes données ont changé depuis cette analyse (ressenti, nouvelles séances ou réglages du coach)." /></span>
-          <CoachRequest endpoint={endpoint} label="Mettre à jour l'analyse" queueLabel={`Analyse de la séance du ${formatDate(activity.localDate, "short")}`} />
+          <CoachRequest endpoint={endpoint} label={previous && coach?.status === "missing" && versions.length && !versions.some((version) => version.current) ? "Refaire avec le modèle actuel" : "Mettre à jour l'analyse"} queueLabel={`Analyse de la séance du ${formatDate(activity.localDate, "short")}`} />
         </div>
       ) : null}
       <p className="verdict-line">{ready ? ready.verdict : verdict.headline}</p>
@@ -339,7 +350,8 @@ function DetailTable({ analysis }: { analysis: SessionAnalysis }) {
   );
 }
 
-export function ActivityView({ view, coach }: { view: View; coach: CoachResult<SessionCoachOutput> | null }) {
+/** `versions` : dernière analyse par modèle (Bastien, pour comparer) ; `viewing` : modèle de la version affichée si ce n'est pas celui du coach. */
+export function ActivityView({ view, coach, versions = [], viewing = null }: { view: View; coach: CoachResult<SessionCoachOutput> | null; versions?: CoachVersion[]; viewing?: string | null }) {
   const { activity, analysis } = view;
   const sport = SPORT_LABELS[activity.sport as Sport] ?? activity.sport;
   const title = analysis ? sessionTitle(analysis.metrics) : sport;
@@ -374,7 +386,7 @@ export function ActivityView({ view, coach }: { view: View; coach: CoachResult<S
 
       {analysis ? (
         <div className="grid grid-main-side section" style={{ alignItems: "start" }}>
-          <CoachCard analysis={analysis} coach={coach} />
+          <CoachCard analysis={analysis} coach={coach} versions={versions} viewing={viewing} />
           <ComparisonCard analysis={analysis} />
         </div>
       ) : (

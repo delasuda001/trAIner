@@ -9,6 +9,10 @@ export function createCoachOutputRepository(database: AppDatabase = getDb()) {
     latest(kind: string, subject: string): CoachOutputRow | undefined {
       return database.select().from(coachOutputs).where(and(eq(coachOutputs.kind, kind), eq(coachOutputs.subject, subject))).orderBy(desc(coachOutputs.createdAt)).limit(1).get();
     },
+    /** Toutes les sorties d'un sujet, plus récentes d'abord (versions par modèle). */
+    history(kind: string, subject: string, limit = 20): CoachOutputRow[] {
+      return database.select().from(coachOutputs).where(and(eq(coachOutputs.kind, kind), eq(coachOutputs.subject, subject))).orderBy(desc(coachOutputs.createdAt)).limit(limit).all();
+    },
     /** Sorties d'un type créées dans [from, to[ (ISO), plus récentes d'abord. */
     createdBetween(kind: string, from: string, to: string): CoachOutputRow[] {
       return database.select().from(coachOutputs).where(and(eq(coachOutputs.kind, kind), gte(coachOutputs.createdAt, from), lt(coachOutputs.createdAt, to))).orderBy(desc(coachOutputs.createdAt)).all();
