@@ -5,7 +5,7 @@
  * automatique si la fenêtre de 5 h ou de 7 jours de l'abonnement dépasse le seuil (95 % par défaut).
  *
  * Usage (sur les données de PROD, avec le même code que la prod en ligne) :
- *   npx tsx --conditions=react-server scripts/regenerate-analyses.ts [--days=42] [--profiles=bastien,benoit] [--dry-run] [--max-utilization=0.95]
+ *   npx tsx --conditions=react-server scripts/regenerate-analyses.ts [--days=42] [--profiles=bastien,benoit] [--activity=garmin:…] [--dry-run] [--max-utilization=0.95]
  */
 import { loadEnvConfig } from "@next/env";
 
@@ -15,6 +15,8 @@ const arg = (name: string) => process.argv.find((value) => value.startsWith(`--$
 const DAYS = Number(arg("days") ?? 42);
 const ONLY = arg("profiles")?.split(",") ?? null;
 const DRY = process.argv.includes("--dry-run");
+/** Une seule séance (identifiant d'activité) : relance ciblée, sans le conseil du jour. */
+const ACTIVITY = arg("activity") ?? null;
 const MAX_UTILIZATION = Number(arg("max-utilization") ?? 0.95);
 
 async function main() {
@@ -34,7 +36,8 @@ async function main() {
       const context = loadContext();
       const since = addDays(context.today, -DAYS);
       const analysed = new Set(createCoachOutputRepository().recent("session", 500).map((row) => row.subject));
-      const runs = context.runs.filter((run) => run.localDate >= since && analysed.has(run.id));
+      const runs = ACTIVITY ? context.runs.filter((run) => run.id === ACTIVITY) : context.runs.filter((run) => run.localDate >= since && analysed.has(run.id));
+      if (ACTIVITY && !runs.length) return;
       console.log(`${record.id} : ${runs.length} séance(s) déjà analysée(s) depuis ${since}, + conseil du jour`);
       if (DRY) return;
       for (const run of runs) {
@@ -45,7 +48,7 @@ async function main() {
         calls += 1;
         console.log(`  ${run.localDate} : ${result.status}${result.status === "error" ? ` (${result.kind})` : ""}`);
       }
-      if (saturated()) return;
+      if (saturated() || ACTIVITY) return;
       const outlook = await regenerateOutlookCoach(getDashboard());
       calls += 1;
       console.log(`  conseil du jour : ${outlook.status}`);

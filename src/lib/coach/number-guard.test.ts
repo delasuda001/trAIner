@@ -63,3 +63,12 @@ describe("zones : FC voisines et bornes", () => {
     expect(findZoneContradictions("FC de 132 bpm (Z2).", zoneOf)).toEqual(["132 bpm n'est pas en Z2"]);
   });
 });
+
+describe("indicateurs de foulée absents de la séance", () => {
+  it("refuse le contact au sol ou le ratio vertical d'une séance courue sans ceinture", async () => {
+    const { findAbsentDynamics } = await import("./number-guard");
+    expect(findAbsentDynamics("Contact au sol passé de 312 à 302 ms, ratio vertical de 8,7 à 8,2 %.", { groundContactMs: false, verticalRatioPct: false })).toHaveLength(2);
+    expect(findAbsentDynamics("Contact au sol de 260 ms.", { groundContactMs: true })).toEqual([]);
+    expect(findAbsentDynamics("Cadence 160 pas/min.", {})).toEqual([]);
+  });
+});

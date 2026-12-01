@@ -46,3 +46,13 @@ describe("lecture de la dynamique d'une séance : équilibre et puissance", () =
     expect(readDynamics(metrics({ powerW: 258 }), deltas({}, 100)).join(" ")).not.toContain("Puissance");
   });
 });
+
+describe("tendance jointe à une séance", () => {
+  it("ne garde que les indicateurs mesurés par la séance (sans ceinture : cadence seulement)", async () => {
+    const { trendLinesFor } = await import("./dynamics-trend");
+    const trend = { byMetric: [{ metric: "cadenceSpm" as const, text: "Cadence 158 puis 162 pas/min." }, { metric: "groundContactMs" as const, text: "Contact au sol 312 puis 302 ms." }] };
+    const withoutPod = { dynamics: { cadenceSpm: 160, groundContactMs: null, verticalOscillationMm: null, verticalRatioPct: null, stepLengthM: null, basis: "running" as const, early: { cadenceSpm: 160, groundContactMs: null, verticalOscillationMm: null, verticalRatioPct: null, stepLengthM: null }, late: { cadenceSpm: 159, groundContactMs: null, verticalOscillationMm: null, verticalRatioPct: null, stepLengthM: null } } };
+    expect(trendLinesFor(trend, withoutPod)).toEqual(["Cadence 158 puis 162 pas/min."]);
+    expect(trendLinesFor(trend, { dynamics: null })).toEqual([]);
+  });
+});

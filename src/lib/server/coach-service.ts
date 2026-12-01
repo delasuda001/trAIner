@@ -8,7 +8,8 @@ import { LLM_FAILURE_MESSAGES, LlmError, type LlmClient, type LlmFailureKind } f
 import { buildWeeklyPrompt, WEEKLY_MODEL, WEEKLY_PROMPT_VERSION, WEEKLY_SYSTEM_PROMPT, weeklyReviewJsonSchema, weeklyReviewSchema, type WeeklyReview } from "@/lib/coach/weekly-review";
 import { buildWeeklyDossier } from "./weekly-dossier";
 import { afterOutlook, afterSessionAnalysis } from "@/lib/server/quality-service";
-import { allowedNumbers, collectText, excerpt, findUnsupportedCauses, findStateJudgements, findUnsupportedMultiples, findUnsupportedNumbers, findZoneContradictions } from "@/lib/coach/number-guard";
+import { allowedNumbers, collectText, excerpt, findAbsentDynamics, findUnsupportedCauses, findStateJudgements, findUnsupportedMultiples, findUnsupportedNumbers, findZoneContradictions } from "@/lib/coach/number-guard";
+import { trendLinesFor } from "@/lib/engine/dynamics-trend";
 import { zoneOf } from "@/lib/engine/zones";
 import { goalForCoach } from "@/lib/goal/goal";
 import { buildOutlookPayload, buildOutlookPrompt, OUTLOOK_PROMPT_VERSION, OUTLOOK_SYSTEM_PROMPT, outlookCoachJsonSchema, outlookCoachSchema, type OutlookCoachOutput } from "@/lib/coach/outlook-coach";
@@ -48,6 +49,8 @@ type Job<T> = {
    * analyse passée. Les sorties enregistrées avant (une seule empreinte) se lisent comme avant.
    */
   goalFreePayload?: () => unknown;
+  /** Contrôles propres au job (ex. indicateur de foulée que la séance ne mesure pas), ajoutés au garde-fou. */
+  check?: (text: string) => string[];
   /** Dernière mise en forme d'une sortie acceptée (ex. lien à l'objectif vidé sans écart à l'objectif). */
   finalize?: (output: T) => T;
 };
@@ -146,7 +149,7 @@ async function generate<T>(job: Job<T>, options: { preparation?: boolean; operat
           throw error;
         }
         const text = collectText(response.data);
-        const unsupported = [...findUnsupportedNumbers(text, allowed), ...findZoneContradictions(text, job.zoneOf), ...findUnsupportedMultiples(text, job.payload), ...findUnsupportedCauses(text, job.payload), ...findStateJudgements(text)];
+        const unsupported = [...findUnsupportedNumbers(text, allowed), ...findZoneContradictions(text, job.zoneOf), ...findUnsupportedMultiples(text, job.payload), ...findUnsupportedCauses(text, job.payload), ...findStateJudgements(text), ...(job.check?.(text) ?? [])];
         recordUsage(usageKind, job.subject, response.model, unsupported.length ? "rejected" : "ok", response.usage);
         if (unsupported.length === 0) {
           const output = job.finalize ? job.finalize(response.data) : response.data;
@@ -187,7 +190,8 @@ export function sessionPayload(analysis: SessionAnalysis) {
     feeling: analysis.feeling,
     prescription: analysis.prescription,
     goalLever: primaryGap(analysis.goalGaps)?.main ?? null,
-    dynamicsTrend: analysis.dynamicsTrend?.lines ?? [],
+    // Tendance des semaines précédentes, limitée aux indicateurs que cette séance mesure (jamais un chiffre de ceinture sur une séance sans).
+    dynamicsTrend: trendLinesFor(analysis.dynamicsTrend, analysis.metrics),
   });
 }
 
@@ -221,7 +225,9 @@ function sessionJob(analysis: SessionAnalysis): Job<SessionCoachOutput> {
   // Champ réduit à de la ponctuation (« "> », vu une fois au banc) : vidé plutôt qu'affiché.
   const debris = (value: string | undefined): string | undefined => (value != null && /^[\s"'<>{}[\]().,;:-]*$/.test(value) ? "" : value);
   const finalize = (output: SessionCoachOutput): SessionCoachOutput => ({ ...output, sideWork: debris(output.sideWork), detail: debris(output.detail) ?? output.detail, goalLink: analysis.goal ? debris(output.goalLink) : "" });
-  return { finalize, goalFreePayload: () => goalFreeSessionPayload(analysis.activity.id), normalize: normalizeSessionOutput, zoneOf: (hr: number) => zoneOf(hr, analysis.profile.zones), kind: "session", subject: analysis.activity.id, promptVersion: SESSION_PROMPT_VERSION, payload, system: systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: analysis.context.rhythm.runsPerWeek12w, level: analysis.context.level }), prompt: buildSessionPrompt(payload, recentlySaid("session", analysis.activity.id)), schema: sessionCoachSchema, jsonSchema: sessionCoachJsonSchema as unknown as Record<string, unknown> };
+  const dynamics = analysis.metrics.dynamics;
+  const check = (text: string) => findAbsentDynamics(text, { groundContactMs: dynamics?.groundContactMs != null, verticalRatioPct: dynamics?.verticalRatioPct != null, verticalOscillationMm: dynamics?.verticalOscillationMm != null, groundContactBalancePct: dynamics?.groundContactBalancePct != null, powerW: dynamics?.powerW != null });
+  return { check, finalize, goalFreePayload: () => goalFreeSessionPayload(analysis.activity.id), normalize: normalizeSessionOutput, zoneOf: (hr: number) => zoneOf(hr, analysis.profile.zones), kind: "session", subject: analysis.activity.id, promptVersion: SESSION_PROMPT_VERSION, payload, system: systemPromptFor(SESSION_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: analysis.context.rhythm.runsPerWeek12w, level: analysis.context.level }), prompt: buildSessionPrompt(payload, recentlySaid("session", analysis.activity.id)), schema: sessionCoachSchema, jsonSchema: sessionCoachJsonSchema as unknown as Record<string, unknown> };
 }
 
 export function outlookPayload(dashboard: Dashboard) {

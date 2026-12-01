@@ -149,3 +149,19 @@ export function findStateJudgements(text: string): string[] {
   const issues = [...text.matchAll(STATE_PATTERN)].map((match) => match[0]);
   return [...new Set(issues)].map((phrase) => `« ${phrase} » (jugement d'état de la personne, interdit)`);
 }
+
+/**
+ * Indicateurs de foulée absents de la séance (pas de ceinture ni de capteur) : le texte ne doit pas en parler.
+ * `measured` : ce que la séance mesure réellement.
+ */
+const DYNAMICS_WORDS: Array<{ key: "groundContactMs" | "verticalRatioPct" | "verticalOscillationMm" | "groundContactBalancePct" | "powerW"; pattern: RegExp; label: string }> = [
+  { key: "groundContactMs", pattern: /contact au sol/i, label: "contact au sol" },
+  { key: "verticalRatioPct", pattern: /ratio vertical/i, label: "ratio vertical" },
+  { key: "verticalOscillationMm", pattern: /oscillation/i, label: "oscillation verticale" },
+  { key: "groundContactBalancePct", pattern: /équilibre gauche|gauche\s*\/\s*droite/i, label: "équilibre gauche/droite" },
+  { key: "powerW", pattern: /\bwatts?\b|\bpuissance\b/i, label: "puissance" },
+];
+
+export function findAbsentDynamics(text: string, measured: Partial<Record<(typeof DYNAMICS_WORDS)[number]["key"], boolean>>): string[] {
+  return DYNAMICS_WORDS.filter((entry) => !measured[entry.key] && entry.pattern.test(text)).map((entry) => `« ${entry.label} » cité alors que cette séance ne le mesure pas`);
+}
