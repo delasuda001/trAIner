@@ -23,7 +23,7 @@ import { computeProgression, easyRunHeartRates, historicalEstimate, historyEntri
 import { assessRecovery, type RecoverySignals } from "@/lib/engine/recovery";
 import { runningRhythm, type Rhythm } from "@/lib/engine/rhythm";
 import { median, present } from "@/lib/engine/stats";
-import { comparableReference, goalMarker, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
+import { comparableReference, goalMarker, type SustainedEffort, isRaceLikeEffort, prescribe, type GoalMarker, type Prescription, type RecentEffort } from "@/lib/engine/prescription";
 import { detectComeback, strideWorkReason, suggestNextSession, type Suggestion, type WeekPlan } from "@/lib/engine/suggestion";
 import { estimateThreshold, type ThresholdEstimate } from "@/lib/engine/threshold";
 import type { EasySample } from "@/lib/engine/easy-pace";
@@ -252,6 +252,16 @@ function recentEfforts(runs: AnalyzedRun[], date: string): RecentEffort[] {
       const work = run.metrics.work as NonNullable<ActivityMetrics["work"]>;
       return { localDate: run.localDate, kind: run.metrics.kind, title: sessionTitle(run.metrics), reps: work.reps, repDurationS: work.averageDurationS, workSpeedMps: work.averageSpeedMps };
     });
+}
+
+/** Efforts continus soutenus des 12 dernières semaines (tempo, seuil, continu de course), partie principale, homogènes. */
+function sustainedEfforts(runs: AnalyzedRun[], date: string): SustainedEffort[] {
+  return runs
+    .filter((run) => run.localDate < date && run.localDate >= addDays(date, -84) && run.metrics.structure === "continuous" && (run.metrics.kind === "threshold" || run.metrics.kind === "tempo") && run.metrics.mainSpeedMps && run.movingTimeS
+      // Effort vraiment soutenu, proche du maximum sur sa durée : au moins 70 % du temps en Z4–Z5 (un tempo plus doux,
+      // ou dilué par l'échauffement, extrapolé à une course, sous-estimerait le coureur).
+      && (run.metrics.zoneShares ? run.metrics.zoneShares[3] + run.metrics.zoneShares[4] >= 0.7 : false))
+    .map((run) => ({ localDate: run.localDate, title: sessionTitle(run.metrics), durationS: Math.max(0, (run.movingTimeS as number) - 300), speedMps: run.metrics.mainSpeedMps as number }));
 }
 
 function thresholdLabel(profile: Profile): string {
@@ -534,7 +544,7 @@ export function getDashboard(): Dashboard {
   const calendarStart = addDays(startOfIsoWeek(today), -7 * (CALENDAR_WEEKS - 1));
   const level = voiceDeep(detectLevel(runs.map((run) => ({ localDate: run.localDate, distanceM: run.distanceM, family: run.metrics.family })), today), currentRegister());
   const goalGaps = voiceDeep(goalGapsFor(goal, runs, today, profile.lactateThresholdSpeedMps), currentRegister());
-  const goalMarkers = (goal?.raceTargets ?? []).map((target) => goalMarker(goal?.raceTargets ?? [], target.distanceKm, { lactateThresholdSpeedMps: profile.lactateThresholdSpeedMps, thresholdLabel: thresholdLabel(profile), efforts: recentEfforts(runs, addDays(today, 1)) })).filter((marker): marker is GoalMarker => marker != null);
+  const goalMarkers = (goal?.raceTargets ?? []).map((target) => goalMarker(goal?.raceTargets ?? [], target.distanceKm, { lactateThresholdSpeedMps: profile.lactateThresholdSpeedMps, thresholdLabel: thresholdLabel(profile), efforts: recentEfforts(runs, addDays(today, 1)), sustained: sustainedEfforts(runs, addDays(today, 1)) })).filter((marker): marker is GoalMarker => marker != null);
   return {
     level,
     goalPages: voiceDeep(goalPages({ level: level.level, gaps: goalGaps, markers: goalMarkers, runs: [...runs.map((run) => ({ localDate: run.localDate, distanceM: run.distanceM })), ...declared.map((run) => ({ localDate: run.date, distanceM: null }))].sort((a, b) => a.localDate.localeCompare(b.localDate)), today, goal: goal ? { distanceKm: goal.distanceKm, targetTimeS: goal.targetTimeS, runsPerWeek: goal.runsPerWeek } : null, habitualRunsPerWeek: rhythm.runsPerWeek12w, crossTraining: isCrossTraining(rows, today) }), currentRegister()),

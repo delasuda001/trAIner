@@ -894,3 +894,14 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   `findAbsentDynamics` (indicateur cité alors que la séance ne le mesure pas → réponse refusée). Analyse du 29 nov.
   refaite (1 appel, `regenerate-analyses.ts --activity=…`), propre.
 - Quota : début de cycle, plus de bancs ni d'appels en masse sans demande de Bastien.
+
+## Objectif recoupé (1er déc., après-midi, EN LIGNE)
+
+- Page Objectif : l'allure du moment (seuil + répétitions, inchangée pour les consignes) est recoupée avec le meilleur effort
+  continu vraiment soutenu des 12 semaines (≥ 20 min, ≥ 70 % en Z4–Z5, équivalent Riegel, `sustainedEquivalent`) : s'il
+  donne une allure nettement plus lente (> 8 s/km), une ligne « Prudence » le dit. Seulement sur la page Objectif
+  (`sustained` passé par `getDashboard`), aucune consigne ni charge utile ne change (photographie du moteur identique).
+- Allure du moment plus rapide que l'objectif d'au moins 10 s/km (sans réserve) : « Largement à portée… Tu peux viser plus
+  haut, autour de X ».
+- Objectifs sans chrono (premier 10 km, reprise) : les pages Régularité / Distance donnent déjà un palier chiffré ; le banc ne
+  les voyait pas (seuls les titres lui étaient fournis). À montrer au juge la prochaine fois (`coach-eval.ts`, cas objectif).

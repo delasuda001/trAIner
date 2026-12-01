@@ -343,3 +343,22 @@ describe("toutes les sorties au seuil sans le vouloir", () => {
     expect(confirmed.status === "ok" ? confirmed.next.target.zone : null).not.toBe("Z2");
   });
 });
+
+describe("objectif recoupé avec les allures courues", () => {
+  it("équivalent Riegel d'un effort continu, et prudence quand il est nettement plus lent que l'estimation", async () => {
+    const { sustainedEquivalent, goalMarker, goalStatus } = await import("./prescription");
+    const tempo = { localDate: "2026-11-20", title: "Tempo 30 min", durationS: 1800, speedMps: 1000 / 270 };
+    // 30 min à 4:30/km ≈ 6,67 km ; sur 10 km : 1800 × (10 / 6,67)^1,06 ≈ 2765 s, soit ≈ 4:37/km.
+    expect(sustainedEquivalent(10, [tempo])?.paceS).toBeGreaterThan(272);
+    expect(sustainedEquivalent(10, [{ ...tempo, durationS: 600 }])).toBeNull();
+    const marker = goalMarker([{ distanceKm: 10, targetTimeS: 2700 }], 10, { lactateThresholdSpeedMps: 1000 / 240, efforts: [], sustained: [tempo] });
+    expect(marker?.observed?.best.title).toBe("Tempo 30 min");
+    expect(goalStatus(marker as NonNullable<typeof marker>, null, null).current).toContain("Prudence");
+  });
+
+  it("allure du moment bien plus rapide que l'objectif : propose de viser plus haut", async () => {
+    const { goalMarker, goalStatus } = await import("./prescription");
+    const marker = goalMarker([{ distanceKm: 10, targetTimeS: 2700 }], 10, { lactateThresholdSpeedMps: 1000 / 240, efforts: [] });
+    expect(goalStatus(marker as NonNullable<typeof marker>, null, null).verdict).toContain("Tu peux viser plus haut");
+  });
+});

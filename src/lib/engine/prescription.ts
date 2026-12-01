@@ -121,6 +121,8 @@ export type GoalMarker = {
   realisticTimeS: number;
   /** > 0 : l'allure visée est plus rapide que l'allure du moment. */
   gapS: number;
+  /** Ce que soutiennent ses efforts continus récents, quand ils sont nettement plus lents que l'estimation. */
+  observed?: { paceS: number; best: SustainedEffort } | null;
   status: "reachable" | "stretch" | "out_of_reach";
 };
 
@@ -224,7 +226,29 @@ export type PrescriptionInput = {
 };
 
 type PaceInputs = Pick<PrescriptionInput, "zones" | "lactateThresholdSpeedMps" | "thresholdLabel" | "raceTargets" | "efforts">;
-type EstimateInputs = Pick<PrescriptionInput, "lactateThresholdSpeedMps" | "thresholdLabel" | "efforts">;
+type EstimateInputs = Pick<PrescriptionInput, "lactateThresholdSpeedMps" | "thresholdLabel" | "efforts"> & {
+  /** Efforts continus récents (tempo, seuil, course) : recoupent l'estimation sur la page Objectif seulement. */
+  sustained?: SustainedEffort[];
+};
+
+/** Effort continu soutenu (tempo, seuil, course) : durée et allure de la partie principale. */
+export type SustainedEffort = { localDate: string; title: string; durationS: number; speedMps: number };
+/** Un effort continu ne sert de repère qu'à partir de 20 min. */
+const SUSTAINED_MIN_S = 20 * 60;
+/** Au-delà de cet écart (s/km) entre l'estimation et l'équivalent de ses efforts continus, on le dit. */
+const OBSERVED_GAP_S = 8;
+/** Allure du moment plus rapide que l'objectif d'au moins autant (s/km) : l'objectif peut être relevé. */
+const RAISE_GOAL_S = 10;
+
+/** Équivalent sur la distance (Riegel) du meilleur effort continu récent : ce que ses allures courues soutiennent. */
+export function sustainedEquivalent(distanceKm: number, efforts: SustainedEffort[]): { paceS: number; best: SustainedEffort } | null {
+  const usable = efforts.filter((effort) => effort.durationS >= SUSTAINED_MIN_S && effort.speedMps > 0).map((effort) => {
+    const doneKm = (effort.speedMps * effort.durationS) / 1000;
+    const timeS = effort.durationS * Math.pow(distanceKm / doneKm, RIEGEL_EXPONENT);
+    return { paceS: Math.round(timeS / distanceKm), best: effort };
+  });
+  return usable.length ? usable.sort((a, b) => a.paceS - b.paceS)[0] : null;
+}
 
 function pace(seconds: number): string {
   return formatPace(1000 / seconds);
@@ -293,6 +317,11 @@ export function goalMarker(targets: RaceTarget[], distanceKm: number, input: Est
     estimate,
     realisticTimeS: Math.round(estimate.centerS * target.distanceKm),
     gapS,
+    // Seulement sur la page Objectif (efforts continus fournis) : ailleurs, aucune clé.
+    ...(input.sustained ? { observed: (() => {
+      const observed = sustainedEquivalent(distanceKm, input.sustained);
+      return observed && observed.paceS > estimate.slowS + OBSERVED_GAP_S ? observed : null;
+    })() } : {}),
     status: gapS <= REACHABLE_GAP_S ? "reachable" : gapS <= STRETCH_GAP_S ? "stretch" : "out_of_reach",
   };
 }
@@ -315,7 +344,9 @@ export type GoalStatus = {
 /** Situation d'un objectif chiffré : écart, repère actuel, temps restant et ce qu'il faudrait gagner. */
 export function goalStatus(marker: GoalMarker, eventDate: string | null, daysLeft: number | null): GoalStatus {
   const verdict = marker.status === "reachable"
-    ? "À portée : travaille à l'allure visée."
+    ? -marker.gapS >= RAISE_GOAL_S && !marker.observed
+      ? `Largement à portée : ton allure du moment est ${-marker.gapS} s/km plus rapide que l'objectif. Tu peux viser plus haut, autour de ${formatClock(marker.realisticTimeS)}.`
+      : "À portée : travaille à l'allure visée."
     : marker.status === "stretch"
       ? `Ambitieux mais crédible : ${marker.gapS} s/km à gagner.`
       : `Pas encore à portée : ${marker.gapS} s/km à gagner.`;
@@ -329,7 +360,7 @@ export function goalStatus(marker: GoalMarker, eventDate: string | null, daysLef
   return {
     race: marker.race,
     goal: `${formatClock(marker.goalTimeS)} (${pace(marker.goalPaceS)})`,
-    current: `${paceRange(marker.estimate.fastS, marker.estimate.slowS)}, soit environ ${formatClock(marker.realisticTimeS)} (${marker.estimate.basis})`,
+    current: `${paceRange(marker.estimate.fastS, marker.estimate.slowS)}, soit environ ${formatClock(marker.realisticTimeS)} (${marker.estimate.basis})${marker.observed ? `. Prudence : ton meilleur effort continu récent (${marker.observed.best.title}, ${formatDate(marker.observed.best.localDate, "short")}, ${Math.round(marker.observed.best.durationS / 60)} min à ${pace(paceSeconds(marker.observed.best.speedMps))}) correspond plutôt à ${pace(marker.observed.paceS)} sur la distance : l'estimation suppose de tenir ton seuil en course` : ""}`,
     verdict,
     timing,
     status: marker.status,
