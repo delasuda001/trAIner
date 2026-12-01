@@ -864,3 +864,22 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
 - Axes suivants : séance « tempo en sandwich » non reconnue ; continu à allure course non plafonné ; objectif chrono jamais
   recalé quand le repère le bat largement ; progression marathon (allure spécifique) ; répétition encore présente quand
   DEJA_DIT est long ; Opus pour Bastien à décider (Paramètres → modèle du coach).
+
+## Protocole d'évaluation v2 et comparaison des modèles (1er déc., EN LIGNE)
+
+- Protocole : grilles FIXES par sortie (`src/lib/eval/rubric.ts` : coach, chat, plan, objectif ; 5 critères avec ancres
+  1/3/5, drapeau hors limite médicale), chaque sortie notée SEULE et à l'aveugle par deux juges (Opus et Sonnet), accord
+  mesuré (écart moyen 0,4 à 0,6 point). L'ancien juge comparatif (`--judge=compare`) et les premiers audits/personas étaient
+  amorcés par mes hypothèses : ne plus s'y fier seuls. Questions du chat : `scripts/synthetic-profiles-questions.ts`.
+- Passage D (`data/test/eval/2026-12-01-d/rapport.md`, 58 cas) : coach Opus 4,10 / Sonnet 3,90 / Sonnet d'avant 3,86 (juge
+  Opus ; même ordre avec le juge Sonnet, plus sévère) ; chat Opus 4,50 / Sonnet 4,16 ; plan du moteur 3,6–3,8 ; objectif du
+  moteur 2,9–3,1 (le plus faible : « garde la régularité » sans action, estimations jugées optimistes, rien sans chrono).
+- Corrigé ensuite : footing proposé à l'effort habituel s'il est sous le plancher de Z2 ; objectif aux repères tenus → séance
+  à l'allure de course chiffrée ; chat-v5 (signaux du matin = faits). Non refait après correction (fenêtre 5 h pleine).
+- Comparer les modèles (Bastien) : une analyse d'un autre modèle s'affiche « à mettre à jour » ; Paramètres → « Refaire mes
+  analyses récentes avec … » (`/api/coach/regenerate`, arrière-plan, `regenerate_status`) ; « Versions : Sonnet · Opus » sur
+  chaque séance (`?version=opus`, lecture seule). `regenerate-service.ts` sert aussi au script opérateur.
+- Axes suivants (par note du banc) : 1) objectif : estimation recoupée par les allures réellement courues, action même sans
+  chrono (Léa, Claire) ; 2) plan : variantes autres que vélo pour un footing, séance de qualité qui revient quand la
+  récupération est bonne, prudence après ≥ 10 jours sans courir ; 3) coach Sonnet : contradictions « rien à corriger » puis
+  écart signalé, temps en zones mal lus ; 4) Opus pour Bastien (meilleur partout, 2,2× le coût).
