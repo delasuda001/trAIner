@@ -144,7 +144,7 @@ export async function askCoach(question: string, activityId: string | null = nul
     const chosen = activityId ? chosenSessionContext(activityId) : null;
     repository.add("user", { text: question, ...(chosen ? { activity: { id: activityId as string, label: `${chosen.type} · ${chosen.date}` } } : {}) });
     const dashboard = getDashboard();
-    const athlete = { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: dashboard.rhythm.runsPerWeek12w };
+    const athlete = { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: dashboard.rhythm.runsPerWeek12w, level: dashboard.level.level };
     const system = systemPromptFor(CHAT_SYSTEM_PROMPT, athlete);
     const { zoneOf: zoneOfHr, ...base } = buildChatContext(dashboard);
     // Séance choisie : son résumé passe en tête ; la question porte sur elle. Tableau de bord seulement à la demande.
