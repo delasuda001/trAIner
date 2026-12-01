@@ -33,6 +33,14 @@ const THRESHOLD_MARGIN_S = 3;
 
 type Benchmarks = { race: string; runsPerWeek: number; weeklyKm: number; longRunKm: number };
 
+/** Travail à l'allure de course, une fois les repères généraux tenus (formats d'entraîneur courants). */
+const SPECIFIC_WORK: Record<string, string> = {
+  "5 km": "par exemple 5 × 1 km avec 2 min de récupération",
+  "10 km": "par exemple 3 × 3 km avec 2 min de récupération",
+  semi: "par exemple 2 × 5 km avec 3 min de récupération",
+  marathon: "par exemple 3 × 5 km dans une sortie longue, ou 12 à 16 km d'affilée",
+};
+
 function benchmarks(distanceKm: number, goalPaceS: number): Benchmarks | null {
   if (Math.abs(distanceKm - 5) < 0.05) return { race: "5 km", runsPerWeek: 3, weeklyKm: goalPaceS < 240 ? 30 : 20, longRunKm: 12 };
   if (Math.abs(distanceKm - 10) < 0.05) return { race: "10 km", runsPerWeek: 3, weeklyKm: goalPaceS < 250 ? 35 : 25, longRunKm: 14 };
@@ -184,9 +192,12 @@ export function goalGap(input: { target: RaceTarget; runs: GapRun[]; today: stri
     const weeksNeeded = longSteps * LONG_STEP_WEEKS;
     if (weeksLeft > 0 && weeksLeft < weeksNeeded + 2) timing = ` Course dans ${weeksLeft} semaines : c'est juste pour tout construire.`;
   }
+  // Tous les repères tenus : le pas suivant est l'allure de course elle-même (travail spécifique), pas « rien ».
+  const specific = mainLever ? null : SPECIFIC_WORK[bench.race] ?? null;
+  if (!mainLever && specific) action = `Tous les repères généraux sont tenus : place une séance par semaine à l'allure visée (${pace(goalPaceS)}), ${specific}, à la place d'une séance de qualité.`;
   const summary = mainLever && action
     ? `Levier principal pour le ${bench.race} : ${mainLever.label.toLowerCase()} (${mainLever.current}, repère ${mainLever.needed}). ${action}${timing}`
-    : `Pour le ${bench.race}, fréquence, volume, sortie longue et seuil sont au niveau des repères : garde la régularité.`;
+    : action ?? `Pour le ${bench.race}, fréquence, volume, sortie longue et seuil sont au niveau des repères : garde la régularité.`;
   // Repère hors de l'agenda : dit une fois, comme un choix possible, jamais comme un reproche.
   const availabilityNote = capped && !frequency.met
     ? `Le repère courant pour le ${bench.race} est de ${bench.runsPerWeek} sorties par semaine, pour ${available} possible${(available as number) > 1 ? "s" : ""} dans ton agenda : le plan n'en ajoute pas et compense par la sortie longue et la qualité. Si l'écart reste grand, une ${bench.runsPerWeek}e sortie (même 30 min) ou un temps visé revu sont les deux options.`

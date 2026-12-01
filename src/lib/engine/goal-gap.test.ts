@@ -77,10 +77,11 @@ describe("écart à l'objectif", () => {
     expect(gap?.action).toContain("à 4:10/km, en visant 4:01/km");
   });
 
-  it("tout au niveau : pas d'action, une phrase de maintien", () => {
+  it("tout au niveau : pas de levier manquant, le pas suivant est l'allure de course", () => {
     const gap = goalGap({ target: fiveK, runs: weeks(4, 8, 12), today, thresholdSpeedMps: 1000 / 240 });
     expect(gap?.main).toBeNull();
-    expect(gap?.summary).toContain("au niveau des repères");
+    expect(gap?.action).toContain("place une séance par semaine à l'allure visée");
+    expect(gap?.summary).toBe(gap?.action);
   });
 
   it("prévient quand la date de course laisse trop peu de temps pour la sortie longue", () => {

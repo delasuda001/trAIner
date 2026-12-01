@@ -363,3 +363,10 @@ describe("reprise après une coupure", () => {
   });
 });
 
+describe("cible des footings", () => {
+  it("footings habituels sous le plancher de Z2 : la cible reste sur son effort habituel", () => {
+    const result = suggestNextSession(input([run(9, "endurance", "easy"), run(2, "intervals_vo2", "intervals", 48)], { easyHeartRateBpm: 120 }));
+    expect(result.primary.target).toMatchObject({ zone: "Z1–Z2", heartRateLow: 115, heartRateHigh: 125 });
+  });
+});
+

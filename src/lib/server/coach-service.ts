@@ -182,8 +182,8 @@ export function sessionPayload(analysis: SessionAnalysis) {
     context: analysis.context,
     goal: goalForCoach(analysis.goal, analysis.activity.localDate),
     thresholdBasis: analysis.profile.threshold?.basis ?? null,
-    // Tous les leviers au niveau : pas de phrase « garde la régularité » à recopier à chaque analyse.
-    goalGaps: analysis.goalGaps.filter((gap) => gap.main != null).map((gap) => gap.summary),
+    // Sans action (rien à proposer) : pas de phrase « garde la régularité » à recopier à chaque analyse.
+    goalGaps: analysis.goalGaps.filter((gap) => gap.action != null).map((gap) => gap.summary),
     feeling: analysis.feeling,
     prescription: analysis.prescription,
     goalLever: primaryGap(analysis.goalGaps)?.main ?? null,
@@ -225,11 +225,11 @@ function sessionJob(analysis: SessionAnalysis): Job<SessionCoachOutput> {
 }
 
 export function outlookPayload(dashboard: Dashboard) {
-  return buildOutlookPayload({ suggestion: dashboard.suggestion, progression: dashboard.progression, recovery: dashboard.recovery, load: dashboard.load, goal: goalForCoach(dashboard.goal, dashboard.today), lastSameType: dashboard.lastSameType, goalGaps: dashboard.goalGaps.filter((gap) => gap.main != null).map((gap) => gap.summary) });
+  return buildOutlookPayload({ suggestion: dashboard.suggestion, progression: dashboard.progression, recovery: dashboard.recovery, load: dashboard.load, goal: goalForCoach(dashboard.goal, dashboard.today), lastSameType: dashboard.lastSameType, goalGaps: dashboard.goalGaps.filter((gap) => gap.action != null).map((gap) => gap.summary) });
 }
 
 function outlookJob(dashboard: Dashboard): Job<OutlookCoachOutput> {
-  const payload = buildOutlookPayload({ suggestion: dashboard.suggestion, progression: dashboard.progression, recovery: dashboard.recovery, load: dashboard.load, goal: goalForCoach(dashboard.goal, dashboard.today), lastSameType: dashboard.lastSameType, goalGaps: dashboard.goalGaps.filter((gap) => gap.main != null).map((gap) => gap.summary) });
+  const payload = buildOutlookPayload({ suggestion: dashboard.suggestion, progression: dashboard.progression, recovery: dashboard.recovery, load: dashboard.load, goal: goalForCoach(dashboard.goal, dashboard.today), lastSameType: dashboard.lastSameType, goalGaps: dashboard.goalGaps.filter((gap) => gap.action != null).map((gap) => gap.summary) });
   return { zoneOf: (hr: number) => zoneOf(hr, dashboard.profile.zones), kind: "outlook", subject: "current", promptVersion: OUTLOOK_PROMPT_VERSION, payload, system: systemPromptFor(OUTLOOK_SYSTEM_PROMPT, { isAdmin: requireActiveMember().role === "admin", runsPerWeek12w: dashboard.rhythm.runsPerWeek12w, level: dashboard.level.level }), prompt: `${buildOutlookPrompt(payload)}${alreadySaidBlock(recentlySaid("outlook", "current"))}`, schema: outlookCoachSchema, jsonSchema: outlookCoachJsonSchema as unknown as Record<string, unknown> };
 }
 

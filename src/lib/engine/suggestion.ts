@@ -242,8 +242,11 @@ function paceAround(speedMps: number, halfRangeS: number): { paceFastMps: number
 
 function easyTarget(input: SuggestionInput, zone: 1 | 2 = 2): SessionTarget {
   const [zoneLow, zoneHigh] = zoneRange(2, input.zones);
-  const center = zone === 1 ? zoneLow : Math.min(zoneHigh - 3, Math.max(zoneLow + 3, input.easyHeartRateBpm ?? Math.round((zoneLow + zoneHigh) / 2)));
-  const low = Math.max(zone === 1 ? input.zones.floors[0] : zoneLow, center - 5);
+  // Footings habituels sous le plancher de Z2 (zones calées sur le seuil, coureur entraîné) : la cible reste sur son
+  // effort habituel au lieu de le pousser à courir plus vite pour « entrer » en Z2 ; seul le plafond compte en endurance.
+  const habitualBelow = zone === 2 && input.easyHeartRateBpm != null && input.easyHeartRateBpm < zoneLow;
+  const center = zone === 1 ? zoneLow : habitualBelow ? (input.easyHeartRateBpm as number) : Math.min(zoneHigh - 3, Math.max(zoneLow + 3, input.easyHeartRateBpm ?? Math.round((zoneLow + zoneHigh) / 2)));
+  const low = Math.max(zone === 1 || habitualBelow ? input.zones.floors[0] : zoneLow, center - 5);
   const high = Math.min(zoneHigh, center + 5);
   const modelled = input.recentSpeedPerBeat ? paceAround(input.recentSpeedPerBeat * (center - input.restingHeartRateBpm), EASY_PACE_HALF_RANGE_S) : null;
   // Récupération (zone 1) : volontairement plus lente que les footings, modèle seul.
@@ -251,7 +254,7 @@ function easyTarget(input: SuggestionInput, zone: 1 | 2 = 2): SessionTarget {
   const pace = range && (!modelled || Math.round(range.slowS) !== Math.round(1000 / modelled.paceSlowMps) || Math.round(range.fastS) !== Math.round(1000 / modelled.paceFastMps))
     ? { paceFastMps: round(1000 / range.fastS, 3), paceSlowMps: round(1000 / range.slowS, 3) }
     : (modelled ?? { paceFastMps: null, paceSlowMps: null });
-  return { zone: zone === 1 ? "Z1–Z2" : "Z2", heartRateLow: low, heartRateHigh: high, ...pace };
+  return { zone: zone === 1 || habitualBelow ? "Z1–Z2" : "Z2", heartRateLow: low, heartRateHigh: high, ...pace };
 }
 
 function enduranceSession(input: SuggestionInput, durationMin: number, title = "Endurance fondamentale", type: SuggestionType = "endurance"): SuggestedSession {
