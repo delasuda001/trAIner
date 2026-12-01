@@ -217,6 +217,8 @@ export function constraintSentence(constraint: WeekConstraint): string {
 const FOOTING_MIN = 35;
 /** Avec une semaine type, une séance de qualité par semaine : elle revient après 5 jours. */
 const WEEKLY_QUALITY_DAYS = 5;
+/** Coupure à partir de laquelle la prochaine sortie redevient facile (si elle double aussi l'écart habituel). */
+const SHORT_BREAK_DAYS = 10;
 
 const HARD_FAMILIES: ReadonlySet<SessionFamily> = new Set(["intervals", "steady"]);
 /** Demi-largeur de la fourchette d'allure affichée en endurance (s/km). */
@@ -463,6 +465,8 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   const usualRunsPerWeek = plan?.runsPerWeek ?? goal?.runsPerWeek ?? Math.max(1, Math.round(load.runsPerWeek8w));
   const plannedRunsPerWeek = constraint?.runsThisWeek != null ? Math.max(1, Math.min(usualRunsPerWeek, constraint.runsThisWeek)) : usualRunsPerWeek;
   const qualityEveryDays = plan ? WEEKLY_QUALITY_DAYS : 8;
+  // Écart habituel entre deux sorties (jours), d'après son rythme des 8 dernières semaines.
+  const usualGapDays = 7 / Math.max(0.5, load.runsPerWeek8w);
   const longEveryDays = plan ? 6 : 14;
   // Sortie longue : +10 % sur la plus longue des 8 semaines (jusqu'à 70 min, +20 % au plus) : jamais un saut de 50 %.
   const longSession = (): SuggestedSession => (plan ? longRunSession(input, plan) : enduranceSession(input, roundTo5(Math.min(120, Math.max(longest8w * 1.1, Math.min(70, longest8w * 1.2)))), "Sortie longue", "long"));
@@ -512,6 +516,11 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   } else if (daysSinceLastRun == null || daysSinceLastRun >= 14) {
     primary = enduranceSession(input, 40, "Reprise en endurance");
     reason = daysSinceLastRun == null ? "Aucune course récente : on repart sur une base aérobie facile." : `Ta dernière course date de ${daysSinceLastRun} jours : on reprend en endurance avant de remettre de l'intensité.`;
+  } else if (daysSinceLastRun != null && daysSinceLastRun >= SHORT_BREAK_DAYS && daysSinceLastRun >= 2 * usualGapDays) {
+    // Coupure courte mais inhabituelle (10 jours et plus, deux fois son écart habituel) : on reprend à sa durée
+    // habituelle, en facile ; la qualité ou la sortie longue suit à la sortie d'après.
+    primary = enduranceSession(input, easyDuration, "Reprise en endurance");
+    reason = `Ta dernière course date de ${daysSinceLastRun} jours : on reprend par une sortie facile de ta durée habituelle, la qualité ou la sortie longue suivent ensuite.`;
   } else if (recovery.state === "poor" && today === labelToday) {
     // Plusieurs signaux du matin dégradés AUJOURD'HUI : la séance facile passe devant (des faits mesurés, pas un état de forme).
     const signals = recovery.flags.map((flag) => (flag === "hrv_low" ? "ta VFC est sous ta plage habituelle" : flag === "resting_hr_high" ? "ta FC de repos est au-dessus de ta base" : "ta nuit a été courte"));
@@ -658,7 +667,8 @@ export function sessionOptions(primary: SuggestedSession, input: SuggestionInput
       // Foulée à travailler : le même footing, un peu plus court, suivi de gammes et de lignes droites (en premier : le plus proche du plan A).
       ...(stride && primary.type === "endurance"
         ? [{ key: "footing_gammes", role: "aerobic" as const, benefit: 0.9, running: true, type: primary.type, title: `Footing + gammes : ${drillsRun} min + 15 min`, durationMin: drillsRun + 15, target: easy, structure: `${drillsRun} min faciles, puis 10 min de gammes (talons-fesses, montées de genoux, foulées bondissantes, 2 × 30 m chacune) et 6 lignes droites de 80 m relâchées, cadence vive, retour en marchant.`, note: `Même sortie facile, avec un travail de foulée : ${stride}.` }]
-        : []),
+        // Pas pendant une reprise après coupure : endurance seule.
+        : primary.type !== "endurance" || input.comeback ? [] : [{ key: "footing_lignes", role: "aerobic" as const, benefit: 0.85, running: true, type: primary.type, title: `Footing + lignes droites : ${Math.max(25, roundTo5(minutes - 5))} min + 6 × 80 m`, durationMin: Math.max(25, roundTo5(minutes - 5)) + 8, target: easy, structure: `${Math.max(25, roundTo5(minutes - 5))} min faciles, puis 6 lignes droites de 80 m en accélérant progressivement, relâché, retour en marchant entre chacune.`, note: "Même sortie facile, avec un peu de vitesse de jambes : utile à tout coureur, sans fatigue de plus." }]),
       { key: "velo", role: "aerobic", benefit: 0.7, running: false, type: primary.type, title: `Vélo ou elliptique : ${bike} min`, durationMin: bike, target: hrOnly(easy), structure: `${bike} min en continu dans la même plage de FC, cadence souple.`, note: "Garde l'aérobie et ménage les jambes ; ne compte pas comme une sortie de course." },
     ];
   }

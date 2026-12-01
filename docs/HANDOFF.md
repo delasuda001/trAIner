@@ -905,3 +905,12 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   haut, autour de X ».
 - Objectifs sans chrono (premier 10 km, reprise) : les pages Régularité / Distance donnent déjà un palier chiffré ; le banc ne
   les voyait pas (seuls les titres lui étaient fournis). À montrer au juge la prochaine fois (`coach-eval.ts`, cas objectif).
+
+## Prochaine séance (1er déc., après-midi, EN LIGNE)
+
+- Coupure courte : ≥ 10 jours sans courir ET au moins deux fois son écart habituel (7 / sorties par semaine sur 8 semaines)
+  → « Reprise en endurance » à sa durée habituelle ; un coureur qui court tous les 10 jours n'est pas concerné.
+- Footing : variante « Footing + lignes droites » (6 × 80 m) en plus du vélo, sauf si la foulée appelle déjà « Footing +
+  gammes » et sauf pendant une reprise après coupure.
+- Non fait : faire revenir la qualité plus tôt chez les coureurs à 5 sorties et plus (deux séances par semaine) ; à
+  arbitrer avec le banc, sur des cas réels plutôt que fictifs.

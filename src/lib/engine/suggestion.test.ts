@@ -314,7 +314,7 @@ describe("plans B et C", () => {
     const runs = [run(9, "intervals_vo2", "intervals"), run(2, "intervals_threshold", "intervals")];
     const base = suggestNextSession(input(runs));
     expect(base.primary.type).toBe("endurance");
-    expect(base.options.map((option) => option.key)).toEqual(["velo"]);
+    expect(base.options.map((option) => option.key)).toEqual(["footing_lignes", "velo"]);
     const bike = suggestNextSession(input(runs, { chosenOption: "velo" }));
     expect(bike.chosen).toBe("velo");
     expect(bike.then).not.toBeNull();
@@ -370,3 +370,16 @@ describe("cible des footings", () => {
   });
 });
 
+
+describe("coupure courte", () => {
+  it("12 jours sans courir pour qui court 2 fois par semaine : reprise facile à sa durée habituelle", () => {
+    const result = suggestNextSession(input([run(30, "endurance", "easy"), run(20, "intervals_vo2", "intervals"), run(12, "endurance", "easy")], { load: { ...load, runsPerWeek8w: 2 } }));
+    expect(result.primary.title).toBe("Reprise en endurance");
+    expect(result.reason).toContain("Ta dernière course date de 12 jours");
+  });
+
+  it("un coureur qui court tous les 10 jours d'habitude : pas de reprise forcée", () => {
+    const result = suggestNextSession(input([run(30, "endurance", "easy"), run(20, "endurance", "easy"), run(11, "endurance", "easy")], { load: { ...load, runsPerWeek8w: 0.7 } }));
+    expect(result.primary.title).not.toBe("Reprise en endurance");
+  });
+});
