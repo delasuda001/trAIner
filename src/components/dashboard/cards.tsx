@@ -43,6 +43,8 @@ const WEEKDAY_SHORT = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
 /** Texte du rond rose : le jour conseillé, ou la fenêtre de 2 jours en abrégé (doit tenir dans le cercle). */
 function stickerText(dates: string[], label: string, today: string): string {
+  // Sans jour donné (reprise, pas de rythme) : la semaine, pas un jour.
+  if (!dates.length) return label.endsWith("ces prochains jours") ? "ces jours-ci" : "cette semaine";
   const offset = daysBetween(today, dates[0]);
   if (dates.length === 2) {
     if (offset <= 0) return "dès aujourd'hui";
@@ -79,7 +81,9 @@ export function SuggestionCard({ dashboard, coach, plain = false }: { dashboard:
         // Mot long (« aujourd'hui ») : corps réduit pour rester dans le cercle.
         return <span className={`sticker${sticker.length > 10 ? " sticker-long" : ""}`} aria-hidden>{sticker}</span>;
       })()}
-      <div className="card-eyebrow">Prochaine séance · {suggestion.when.label}</div>
+      {/* Sans jour donné, la formulation est trop longue pour l'en-tête (le rond rose la couvrirait) : elle passe dessous. */}
+      <div className="card-eyebrow">Prochaine séance{suggestion.when.flexible ? "" : ` · ${suggestion.when.label}`}</div>
+      {suggestion.when.flexible ? <p className="small next-when-free"><strong>{suggestion.when.label} :</strong> {suggestion.when.hint}</p> : null}
       {(() => {
         const recommended = (
           <>

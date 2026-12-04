@@ -914,3 +914,22 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   gammes » et sauf pendant une reprise après coupure.
 - Non fait : faire revenir la qualité plus tôt chez les coureurs à 5 sorties et plus (deux séances par semaine) ; à
   arbitrer avec le banc, sur des cas réels plutôt que fictifs.
+
+## Options, « voir comme » et moment de la prochaine séance (4 déc., branche `claude/project-thread-ul23yt`)
+
+- Plans B/C : le compteur ne compte plus la recommandée (« Autre option 1 sur 2 », « Autre option » s'il n'y en a qu'une).
+- « Voir comme » : Bastien a les mêmes actions que sur son profil, appliquées à l'invité (`view-as-paths.ts`) :
+  synchroniser (bouton visible, jamais de synchro d'office en regardant), analyse de séance, conseil du jour, analyses
+  récentes (Paramètres de l'invité, `/api/coach/regenerate` sous le profil regardé, comptées « préparation »), plan B/C,
+  contrainte de semaine, sorties sans montre, objectif. Chaque action est notée chez l'invité (`recordViewAsAction`),
+  texte de confidentialité mis à jour. Restent fermés : ressenti, chat, retours, vue, visite, accueil.
+- Moment de la prochaine séance (`suggestion.ts`, règle générale) : avec un rythme (jours fixés, programme, jours
+  habituels, ou ≥ 1 sortie/sem. sur 8 semaines), fenêtre datée de 2 jours ; si le jour habituel du genre de séance est
+  à plus de 2 jours, son prochain jour de course habituel (plus de « aujourd'hui » un jour où il ne court jamais).
+  Dernière course ≥ 10 jours, rien de récent, ou pas de rythme : `when.flexible`, aucun jour (`dates` vide, rien de
+  rose au calendrier), « Pour reprendre, quand ça t'arrange cette semaine » (« ces prochains jours » le week-end) +
+  invitation à se fixer un jour, « Ensuite » en écart (« Au moins 5 jours après »). Reprise courte : 40 min au plus.
+  Pas pour une course, un affûtage ou une semaine contrainte. Le libellé change la charge utile du conseil du jour :
+  conseil « à mettre à jour » chez les profils concernés.
+- Profils le 4 déc. : Bastien « Lundi ou mardi » (contrainte), Marie « Demain ou dimanche », Charles « Aujourd'hui ou
+  demain », Benoît « Jeudi ou vendredi » (court le jeudi), profil de test de Bastien (15 j sans courir) : reprise sans jour.

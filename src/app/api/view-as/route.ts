@@ -10,8 +10,8 @@ const bodySchema = z.object({ id: z.string().min(1).max(40) });
 const logSchema = z.array(z.string()).max(50);
 
 /**
- * « Voir comme » (Bastien seul) : ouvre l'espace d'un invité tel qu'il le voit, en lecture seule
- * (le proxy refuse toute écriture). Chaque ouverture est notée et montrée à l'invité (Paramètres).
+ * « Voir comme » (Bastien seul) : ouvre l'espace d'un invité tel qu'il le voit, avec les
+ * mêmes actions que sur son propre profil (le proxy refuse le reste, cf. view-as-paths). Chaque ouverture est notée et montrée à l'invité (Paramètres).
  */
 export async function POST(request: Request) {
   const account = await requestAccount();

@@ -4,7 +4,7 @@ import { Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** Bouton de Bastien sur la carte d'un invité : ouvre son espace tel qu'il le voit (lecture seule). */
+/** Bouton de Bastien sur la carte d'un invité : ouvre son espace tel qu'il le voit (mêmes actions, notées chez lui). */
 export function ViewAsButton({ id, name }: { id: string; name: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function ViewAsButton({ id, name }: { id: string; name: string }) {
   }
   return (
     <>
-      <button type="button" className="btn" disabled={busy} onClick={() => void open()} title={`Ouvrir Sillage tel que ${name} le voit, en lecture seule. ${name} verra dans ses Paramètres que tu as ouvert son espace.`}><Eye size={14} /> Voir comme {name}</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => void open()} title={`Ouvrir Sillage tel que ${name} le voit, avec les mêmes actions sur son profil. ${name} verra dans ses Paramètres que tu as ouvert son espace et ce que tu y as fait.`}><Eye size={14} /> Voir comme {name}</button>
       {error ? <span className="muted small">{error}</span> : null}
     </>
   );

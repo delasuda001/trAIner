@@ -77,7 +77,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <span className="topbar-spacer" />
             {member ? (
               <>
-                {member.viewer ? null : <SyncControl lastSuccessAt={sync?.lastSuccessAt ?? null} lastError={sync?.lastError ?? null} lastAttemptAt={sync?.lastAttemptAt ?? null} guest={member.role === "guest"} autoCoach={!isTestEnv()} />}
+                {/* « Voir comme » : Bastien synchronise l'invité sur demande, jamais d'office en regardant. */}
+                <SyncControl key={member.id} lastSuccessAt={sync?.lastSuccessAt ?? null} lastError={sync?.lastError ?? null} lastAttemptAt={sync?.lastAttemptAt ?? null} guest={member.role === "guest" && !member.viewer} autoCoach={!isTestEnv()} autoSync={!member.viewer} />
                 <Link href="/parametres" className="btn btn-ghost icon-btn" aria-label="Paramètres et consommation" title="Paramètres et consommation"><Settings size={16} /></Link>
               </>
             ) : null}

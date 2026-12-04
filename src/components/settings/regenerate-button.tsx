@@ -11,7 +11,8 @@ const LABELS: Record<string, string> = { sonnet: "Sonnet", opus: "Opus", haiku: 
  * Après un changement de modèle : refaire les analyses récentes avec le nouveau, pour comparer (les versions de
  * l'autre modèle restent consultables sur chaque séance, « Versions : … »).
  */
-export function RegenerateButton({ model }: { model: string }) {
+/** `whose` : « mes » sur son profil, « ses » pour un invité regardé (« voir comme »). */
+export function RegenerateButton({ model, whose = "mes" }: { model: string; whose?: "mes" | "ses" }) {
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export function RegenerateButton({ model }: { model: string }) {
   return (
     <div style={{ marginTop: 14 }}>
       <button type="button" className="btn" onClick={() => void start()} disabled={status?.running}>
-        <RefreshCw size={14} /> Refaire mes analyses récentes avec {label}{pending ? ` (${pending})` : ""}
+        <RefreshCw size={14} /> Refaire {whose} analyses récentes avec {label}{pending ? ` (${pending})` : ""}
       </button>
       <p className="muted small" style={{ marginTop: 6 }}>
         {status?.running

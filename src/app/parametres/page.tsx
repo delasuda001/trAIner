@@ -169,6 +169,13 @@ function renderGuest(member: Member) {
       </div>
       <AccountRow name={member.name} viewing={member.viewer != null} />
       <GroupMemory scope="invite" />
+      {member.viewer ? (
+        <section className="card" style={{ marginBottom: 16, ["--shadow-color" as string]: "var(--sl-pink)" }}>
+          <h2 className="section-title">Tes actions sur le profil de {member.name}</h2>
+          <p className="small" style={{ marginTop: 6 }}>Comme sur ton profil : « Synchroniser » en haut, analyse de chaque séance, conseil du jour, options de la prochaine séance, objectif et sorties sans montre. Tout agit sur le profil de {member.name}, les appels du coach comptent comme une préparation (hors de ses plafonds) et chaque action lui est signalée. Son ressenti et ses échanges avec le coach restent à lui.</p>
+          <RegenerateButton model={currentCoachModel()} whose="ses" />
+        </section>
+      ) : null}
       <div className="settings-groups">
         <SettingsGroup id="espace" title="Ton espace" note="le coach et l'affichage du tableau de bord" icon={SlidersHorizontal} accent="pink" open>
           <div className="grid grid-2">

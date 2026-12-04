@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { featureEnabled } from "@/lib/env/environment";
-import { apiAsMember } from "@/lib/profiles/request";
+import { apiAsMember, recordViewAsAction } from "@/lib/profiles/request";
 import { saveSessionChoice } from "@/lib/server/session-choice";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,9 @@ export async function POST(request: Request) {
   if (!featureEnabled("session_options")) return NextResponse.json({ error: "Indisponible." }, { status: 404 });
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Choix invalide." }, { status: 400 });
-  return apiAsMember(() => {
+  return apiAsMember((member) => {
     saveSessionChoice(parsed.data.key, parsed.data.date);
+    recordViewAsAction(member, parsed.data.key ? "Autre option choisie pour la prochaine séance" : "Retour à la séance recommandée");
     return NextResponse.json({ ok: true });
   });
 }

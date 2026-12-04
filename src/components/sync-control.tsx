@@ -41,7 +41,8 @@ function explain(error: string, guest: boolean): { title: string; action: React.
 
 /** Synchro incrémentale : au chargement (si la dernière date de plus de 15 min) et sur demande. */
 /** `autoCoach` : analyse automatique de la nouvelle course après la synchro (coupée dans l'environnement de test, pour ne pas payer deux fois la même analyse). */
-export function SyncControl({ lastSuccessAt, lastError, lastAttemptAt, guest = false, autoCoach = true }: { lastSuccessAt: string | null; lastError: string | null; lastAttemptAt: string | null; guest?: boolean; autoCoach?: boolean }) {
+/** `autoSync` : synchro de fond au chargement (coupée pendant un « voir comme » : regarder ne synchronise pas). */
+export function SyncControl({ lastSuccessAt, lastError, lastAttemptAt, guest = false, autoCoach = true, autoSync = true }: { lastSuccessAt: string | null; lastError: string | null; lastAttemptAt: string | null; guest?: boolean; autoCoach?: boolean; autoSync?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -103,13 +104,13 @@ export function SyncControl({ lastSuccessAt, lastError, lastAttemptAt, guest = f
   }, [router, markOffline, autoCoach]);
 
   useEffect(() => {
-    if (offline) return;
+    if (offline || !autoSync) return;
     if (!lastSuccessAt || Date.now() - Date.parse(lastSuccessAt) > AUTO_SYNC_AFTER_MS) {
       // Synchro de fond au chargement : déclenchée hors du rendu, sur un minuteur.
       const timer = setTimeout(() => void run(), 0);
       return () => clearTimeout(timer);
     }
-  }, [lastSuccessAt, run, offline]);
+  }, [lastSuccessAt, run, offline, autoSync]);
 
   const detail = error ? explain(error, guest) : null;
   return (

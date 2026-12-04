@@ -189,7 +189,7 @@ export function SessionOptions({ recommended, options, chosen, date }: { recomme
         <div className="options-dots" role="tablist">
           {Array.from({ length: count }, (_, card) => <button key={card} type="button" role="tab" aria-selected={card === top} aria-label={label(card)} className={`options-dot${card === top ? " on" : ""}${card > 0 && options[card - 1].key === chosen ? " chosen" : ""}`} onClick={() => goTo(card)} />)}
         </div>
-        <span className="muted small options-hint">{top === 0 ? `Recommandée · ${options.length} autre${options.length > 1 ? "s" : ""} option${options.length > 1 ? "s" : ""} derrière` : `Option ${String.fromCharCode(65 + top)} sur ${count}`}</span>
+        <span className="muted small options-hint">{top === 0 ? `Recommandée · ${options.length} autre${options.length > 1 ? "s" : ""} option${options.length > 1 ? "s" : ""} derrière` : options.length > 1 ? `Autre option ${top} sur ${options.length}` : "Autre option"}</span>
         <button type="button" className="btn btn-ghost icon-btn" aria-label="Carte suivante" onClick={() => next(-1)}><ChevronRight size={16} /></button>
       </div>
     </div>

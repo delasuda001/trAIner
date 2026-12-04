@@ -142,6 +142,8 @@ h1, h2, h3, p { margin: 0; }
 /* Carte « prochaine séance » : la seule carte jaune de l'écran, encre fixe dans les deux thèmes. */
 .card-next { background: var(--sl-yellow); color: var(--fixed-ink); border-color: var(--fixed-ink); box-shadow: var(--sl-shadow-hero) var(--sl-pink); overflow: visible; }
 .card-next .card-eyebrow, .card-next .muted, .card-next .card-foot, .card-next .coach-tag, .card-next .coach-stamp { color: color-mix(in srgb, var(--fixed-ink) 72%, transparent); }
+.next-when-free { margin: 4px 0 0; padding-right: 92px; color: var(--fixed-ink); }
+@media (max-width: 640px) { .next-when-free { padding-right: 64px; } }
 .card-next .card-foot { border-top-color: color-mix(in srgb, var(--fixed-ink) 25%, transparent); }
 .card-next .pill { background: transparent; border-color: var(--fixed-ink); color: var(--fixed-ink); }
 .card-next .zone-dot { border-color: var(--fixed-ink); }

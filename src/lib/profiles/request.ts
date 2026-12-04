@@ -16,10 +16,10 @@ export function guestsSuspended(): boolean {
   return getRegistry().getSetting(GUESTS_SUSPENDED_KEY, z.boolean()) === true;
 }
 
-/** « Voir comme » : cookie de l'administrateur qui désigne l'invité regardé (lecture seule). */
+/** « Voir comme » : cookie de l'administrateur qui désigne l'invité regardé (ses actions agissent sur ce profil, cf. view-as-paths). */
 export const VIEW_AS_COOKIE = isTestEnv() ? "sillage_test_view_as" : "sillage_view_as";
 export const VIEW_AS_LOG_KEY = (id: string) => `view_as_log_${id}`;
-/** Actions faites par Bastien pendant un « voir comme » (coach relancé), montrées à l'invité. */
+/** Actions faites par Bastien pendant un « voir comme » (synchro, coach relancé, objectif…), montrées à l'invité. */
 export const VIEW_AS_ACTIONS_KEY = (id: string) => `view_as_actions_${id}`;
 export type ViewAsAction = { at: string; action: string };
 const viewAsActionsSchema = z.array(z.object({ at: z.string(), action: z.string().max(120) })).max(50);

@@ -576,12 +576,12 @@ export function getDashboard(): Dashboard {
       }).concat(declared.filter((run) => run.date >= calendarStart).map((run) => ({ id: `declaree-${run.id}`, date: run.date, run: true, zone: null, family: "declared", kind: null, title: `Sortie sans montre (${run.durationMin} min)`, distanceM: null, declared: true }))),
       planned: [
         ...suggestion.when.dates.map((date, index) => ({ date, type: suggestion.primary.type, alternative: index > 0 })),
-        ...(suggestion.then ? [{ date: suggestion.then.when.date, type: suggestion.then.type, alternative: false }] : []),
+        ...(suggestion.then && !suggestion.when.flexible ? [{ date: suggestion.then.when.date, type: suggestion.then.type, alternative: false }] : []),
       ].filter((entry) => entry.type !== "rest"),
     }),
     week: Array.from({ length: 7 }, (_, index) => {
       const date = addDays(startOfIsoWeek(today), index);
-      const planned = suggestion.when.dates.includes(date) ? suggestion.primary.type : suggestion.then?.when.date === date ? suggestion.then.type : null;
+      const planned = suggestion.when.dates.includes(date) ? suggestion.primary.type : suggestion.then?.when.date === date && !suggestion.when.flexible ? suggestion.then.type : null;
       return { date, done: rows.filter((row) => row.localDate === date).map((row) => ({ kind: runById.get(row.id)?.metrics.kind ?? null, sport: row.sport })), planned };
     }),
   };

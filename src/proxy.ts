@@ -16,7 +16,7 @@ export function proxy(request: NextRequest) {
   if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) return NextResponse.next();
   if (request.cookies.get(SESSION_COOKIE)?.value) {
     const readOnly = request.cookies.get(VIEW_AS_COOKIE)?.value && pathname.startsWith("/api/") && request.method !== "GET" && request.method !== "HEAD" && !viewAsWriteAllowed(pathname);
-    if (readOnly) return NextResponse.json({ error: "Lecture seule : tu regardes l'espace d'un invité. Seul le coach peut être relancé ici ; reviens à ton compte pour le reste." }, { status: 403 });
+    if (readOnly) return NextResponse.json({ error: "Tu regardes l'espace d'un invité : ce qui lui est personnel (ressenti, échanges avec le coach, retours, affichage) reste à lui ; reviens à ton compte pour le reste." }, { status: 403 });
     return NextResponse.next();
   }
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Session expirée : merci de vous reconnecter." }, { status: 401 });

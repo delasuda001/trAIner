@@ -163,16 +163,55 @@ describe("jour conseillé selon la semaine type", () => {
     expect(result.then && result.then.when.date > addDays(today, 3)).toBe(true);
   });
 
-  it("n'attend pas un jour habituel trop lointain (vendredi, à 5 jours)", () => {
+  it("jour habituel lointain : pas « aujourd'hui » s'il ne court jamais ce jour-là, son prochain jour de course habituel", () => {
+    // Qualité le vendredi (à 5 jours) ; il court d'habitude le vendredi et le mercredi.
     const runs = [
       ...weeks.map((week) => run(2 + 7 * week, "intervals_threshold", "intervals")),
+      ...weeks.map((week) => run(4 + 7 * week, "endurance", "easy")),
       run(9, "intervals_threshold", "intervals"),
       run(6, "long", "long", 90),
-      run(1, "endurance", "easy"),
+      run(4, "endurance", "easy"),
     ].sort((a, b) => a.localDate.localeCompare(b.localDate));
     const result = suggestNextSession(input(runs));
     expect(result.primary.type).toBe("vo2max");
+    expect(result.when.dates).toEqual([addDays(today, 3), addDays(today, 4)]);
+    expect(result.when.label).toBe("Mercredi ou jeudi");
+    expect(result.when.flexible).toBeUndefined();
+  });
+
+  it("aujourd'hui reste proposé quand c'est un de ses jours habituels", () => {
+    // Dimanche habituel (sorties des dimanches précédents).
+    const runs = [...weeks.map((week) => run(7 * week, "endurance", "easy")), run(9, "intervals_threshold", "intervals"), run(3, "endurance", "easy")].sort((a, b) => a.localDate.localeCompare(b.localDate));
+    const result = suggestNextSession(input(runs));
     expect(result.when.date).toBe(today);
+  });
+
+  it("dernière course il y a 10 jours et plus : pas de jour, reprise courte et facile « quand ça t'arrange »", () => {
+    const runs = [...weeks.map((week) => run(2 + 7 * week, "endurance", "easy", 60)), run(12, "endurance", "easy", 60)];
+    const result = suggestNextSession(input(runs));
+    expect(result.primary).toMatchObject({ type: "endurance", title: "Reprise en endurance", durationMin: 40 });
+    expect(result.when).toMatchObject({ flexible: true, dates: [], label: "Pour reprendre, quand ça t'arrange ces prochains jours" });
+    expect(result.when.hint).toContain("garde-le");
+    // « Ensuite » en écart, pas en date.
+    expect(result.then?.when.label).toMatch(/^Au moins \d+ jours? après$/);
+  });
+
+  it("en semaine, la reprise vise « cette semaine »", () => {
+    const monday = addDays(today, 1);
+    const result = suggestNextSession(input([run(19, "endurance", "easy")], { today: monday }));
+    expect(result.when.label).toBe("Pour reprendre, quand ça t'arrange cette semaine");
+  });
+
+  it("sans rythme (moins d'une sortie par semaine, aucun jour habituel, pas de programme) : pas de jour non plus", () => {
+    const result = suggestNextSession(input([run(30, "endurance", "easy"), run(4, "endurance", "easy")], { load: { ...load, runsPerWeek8w: 0.5 } }));
+    expect(result.when).toMatchObject({ flexible: true, dates: [], label: "Quand ça t'arrange ces prochains jours" });
+  });
+
+  it("programme en cours : la fenêtre datée reste, même à moins d'une sortie par semaine", () => {
+    const plan = { runsPerWeek: 2, longRunKm: 13, longRunStep: false, longestKm: 13, lever: "le volume", race: "semi" };
+    const result = suggestNextSession(input([run(30, "endurance", "easy"), run(4, "endurance", "easy")], { load: { ...load, runsPerWeek8w: 0.5 }, weekPlan: plan }));
+    expect(result.when.flexible).toBeUndefined();
+    expect(result.when.dates.length).toBeGreaterThan(0);
   });
 
   it("récupération dégradée : la séance dure glisse d'un jour, le plan B reste proposé", () => {

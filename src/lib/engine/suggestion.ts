@@ -56,8 +56,11 @@ export type Suggestion = {
    * Quand : `date` est le premier jour conseillé, `dates` la fenêtre (1 ou 2 jours
    * consécutifs, une seule séance à placer dedans), `label` la fenêtre en clair
    * (« Mardi ou mercredi », « Aujourd'hui »).
+   * `flexible` : pas de jour donné (dernière course il y a 10 jours ou plus, ou pas de rythme habituel) ;
+   * `dates` est alors vide, `date` le premier jour possible (calcul de la suite), `label` une formulation
+   * de reprise sans jour et `hint` l'invitation à se choisir un jour fixe.
    */
-  when: { date: string; label: string; dates: string[] };
+  when: { date: string; label: string; dates: string[]; flexible?: true; hint?: string };
   /** Le pourquoi en langage de coureur (pas de charge brute, de ratio ni de médiane). */
   reason: string;
   /** Les chiffres derrière le pourquoi, pour « Le détail » (charge, ratio) ; absent si le pourquoi se suffit. */
@@ -415,8 +418,20 @@ function dayWord(date: string, today: string): string {
 
 function windowLabel(dates: string[], today: string): string {
   if (dates.length === 1) return whenLabel(dates[0], today);
-  const label = dates.map((date) => dayWord(date, today)).join(" ou ");
+  // Premier jour dans la semaine qui vient : le lendemain se dit par son nom aussi (« Jeudi ou vendredi »), sans date.
+  const named = daysBetween(today, dates[0]) < 7;
+  const label = dates.map((date) => (named && daysBetween(today, date) > 1 ? WEEKDAY_NAMES[weekday(date)] : dayWord(date, today))).join(" ou ");
   return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Sans jour donné : formulation de reprise, sans culpabiliser ni rester dans le vague. */
+function flexibleWhen(kind: "resume" | "free", today: string): { label: string; hint: string } {
+  // Le week-end, « cette semaine » ne laisse qu'un ou deux jours.
+  const span = weekday(today) >= 5 ? "ces prochains jours" : "cette semaine";
+  return {
+    label: kind === "resume" ? `Pour reprendre, quand ça t'arrange ${span}` : `Quand ça t'arrange ${span}`,
+    hint: "Choisis ton jour et garde-le d'une semaine à l'autre : c'est ce qui installe l'habitude.",
+  };
 }
 
 function whenLabel(date: string, today: string): string {
@@ -436,7 +451,7 @@ function kindOf(type: SuggestionType): { kind: SessionKind; family: SessionFamil
   return { kind: "endurance", family: "easy", hard: false };
 }
 
-type Core = { primary: SuggestedSession; reason: string; reasonDetail?: string; when: string; dates: string[] };
+type Core = { primary: SuggestedSession; reason: string; reasonDetail?: string; when: string; dates: string[]; flexible: null | "resume" | "free" };
 
 /** Avec une semaine type, une sortie facile assez longue compte comme sortie longue (ses sorties du samedi, par ex.). */
 function isLongRun(run: SuggestionRun, plan: WeekPlan | null): boolean {
@@ -489,6 +504,9 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   // sorties longues et faciles servent alors de repère, et un continu dur qui tient dans son format reste compté.
   const longest8w = Math.max(0, ...present(recent8w.filter((run) => !isRaceLikeEffort(run)).map((run) => run.movingTimeS))) / 60;
   const easyDuration = roundTo5(Math.min(60, Math.max(40, typicalEasyMin)));
+  // Reprise : courte et facile (40 min au plus, sa durée habituelle si elle est plus courte, 25 min au moins).
+  const resumeDuration = roundTo5(Math.min(40, Math.max(25, typicalEasyMin)));
+  let resuming = false;
 
   const qualitySession = (): { session: SuggestedSession; why: string } => {
     if (goal?.targetPaceMps && daysToEvent != null && daysToEvent >= 7 && daysToEvent <= 28) {
@@ -514,13 +532,15 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
     primary = taperSession(input, goal);
     reason = `Course dans ${daysToEvent} jour${daysToEvent > 1 ? "s" : ""} : on garde le rythme sans fatiguer.`;
   } else if (daysSinceLastRun == null || daysSinceLastRun >= 14) {
-    primary = enduranceSession(input, 40, "Reprise en endurance");
+    primary = enduranceSession(input, resumeDuration, "Reprise en endurance");
+    resuming = true;
     reason = daysSinceLastRun == null ? "Aucune course récente : on repart sur une base aérobie facile." : `Ta dernière course date de ${daysSinceLastRun} jours : on reprend en endurance avant de remettre de l'intensité.`;
   } else if (daysSinceLastRun != null && daysSinceLastRun >= SHORT_BREAK_DAYS && daysSinceLastRun >= 2 * usualGapDays) {
     // Coupure courte mais inhabituelle (10 jours et plus, deux fois son écart habituel) : on reprend à sa durée
     // habituelle, en facile ; la qualité ou la sortie longue suit à la sortie d'après.
-    primary = enduranceSession(input, easyDuration, "Reprise en endurance");
-    reason = `Ta dernière course date de ${daysSinceLastRun} jours : on reprend par une sortie facile de ta durée habituelle, la qualité ou la sortie longue suivent ensuite.`;
+    primary = enduranceSession(input, resumeDuration, "Reprise en endurance");
+    resuming = true;
+    reason = `Ta dernière course date de ${daysSinceLastRun} jours : on reprend par une sortie courte et facile, la qualité ou la sortie longue suivent ensuite.`;
   } else if (recovery.state === "poor" && today === labelToday) {
     // Plusieurs signaux du matin dégradés AUJOURD'HUI : la séance facile passe devant (des faits mesurés, pas un état de forme).
     const signals = recovery.flags.map((flag) => (flag === "hrv_low" ? "ta VFC est sous ta plage habituelle" : flag === "resting_hr_high" ? "ta FC de repos est au-dessus de ta base" : "ta nuit a été courte"));
@@ -609,10 +629,22 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
   // Semaine type : jours préférés de l'objectif, sinon jours habituels pour ce genre de séance.
   const explicitDays = goal?.preferredDays ?? [];
   const days = explicitDays.length ? explicitDays : habitualDays(runs, today, habitCategory(primary.type));
+  // Jours où il court d'habitude, tous genres confondus : le « jour prévu » quand ce genre de séance n'en a pas de proche.
+  const anyDays = explicitDays.length ? explicitDays : habitualDays(runs, today, "any");
+  // Rythme : jours fixés, programme en cours, jours habituels ou au moins une sortie par semaine sur 8 semaines.
+  const hasRhythm = explicitDays.length > 0 || plan != null || anyDays.length > 0 || load.runsPerWeek8w >= 1;
+  // Sans jour donné : reprise après 10 jours et plus sans courir (ou rien de récent), ou pas de rythme habituel.
+  // Pas pour une course, un affûtage ou une semaine contrainte : là, le jour compte.
+  const lapsed = daysSinceLastRun == null || daysSinceLastRun >= SHORT_BREAK_DAYS;
+  const flexible: Core["flexible"] = primary.type === "race" || (daysToEvent != null && daysToEvent <= 6) || constraint || (!lapsed && hasRhythm)
+    ? null
+    : resuming ? "resume" : "free";
   let start = earliest;
-  if (primary.type !== "race" && !skipHabit) {
+  if (primary.type !== "race" && !skipHabit && !flexible) {
     const habitual = snapToPreferredDay(earliest, days);
     if (explicitDays.length || daysBetween(earliest, habitual) <= MAX_WAIT_DAYS) start = habitual;
+    // Aujourd'hui ou demain seulement si c'est un de ses jours habituels : sinon, son prochain jour habituel.
+    else if (anyDays.length) start = snapToPreferredDay(earliest, anyDays);
   }
   if (constraint) {
     // Quota de sorties de la semaine atteint : la séance passe à la semaine suivante.
@@ -628,7 +660,7 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
     && (!explicitDays.length || explicitDays.includes(weekday(second)))
     && (!goal?.eventDate || second < goal.eventDate)
     && !(constraint && second < addDays(weekStart, 7) && constraint.unavailableDays.includes(weekday(second)));
-  const dates = secondOk ? [start, second] : [start];
+  const dates = flexible ? [] : secondOk ? [start, second] : [start];
 
   if (constraint) reason = `${reason} ${constraintSentence(constraint)}`;
   return {
@@ -637,6 +669,7 @@ function decide(input: SuggestionInput, labelToday: string): Core & { facts: Sug
     ...(reasonDetail ? { reasonDetail } : {}),
     when: start,
     dates,
+    flexible,
     facts: {
       daysSinceLastRun,
       lastRunKind: lastRun ? (lastRun.title ?? SESSION_KIND_LABELS[lastRun.kind]) : null,
@@ -731,8 +764,14 @@ export function suggestNextSession(input: SuggestionInput): Suggestion {
     if (daysBetween(core.when, date) < spacing) date = snapToPreferredDay(addDays(core.when, spacing), input.goal?.preferredDays ?? []);
     if (date <= windowEnd) date = addDays(windowEnd, 1);
     if (input.goal?.eventDate && date > input.goal.eventDate) date = input.goal.eventDate;
-    then = { title: next.primary.title, durationMin: next.primary.durationMin, type: next.primary.type, when: { date, label: whenLabel(date, input.today) }, structure: next.primary.structure, target: next.primary.target, reason: next.reason };
+    // Sans jour donné pour la prochaine, la suivante se dit en écart (« Au moins 3 jours après ») et non en date.
+    const gap = daysBetween(core.when, date);
+    const thenLabel = core.flexible ? `Au moins ${gap} jour${gap > 1 ? "s" : ""} après` : whenLabel(date, input.today);
+    then = { title: next.primary.title, durationMin: next.primary.durationMin, type: next.primary.type, when: { date, label: thenLabel }, structure: next.primary.structure, target: next.primary.target, reason: next.reason };
   }
 
-  return { primary, options, chosen, when: { date: core.when, label: windowLabel(core.dates, input.today), dates: core.dates }, reason: core.reason, ...(core.reasonDetail ? { reasonDetail: core.reasonDetail } : {}), alternative, then, facts: core.facts };
+  const when: Suggestion["when"] = core.flexible
+    ? { date: core.when, dates: [], flexible: true, ...flexibleWhen(core.flexible, input.today) }
+    : { date: core.when, label: windowLabel(core.dates, input.today), dates: core.dates };
+  return { primary, options, chosen, when, reason: core.reason, ...(core.reasonDetail ? { reasonDetail: core.reasonDetail } : {}), alternative, then, facts: core.facts };
 }
