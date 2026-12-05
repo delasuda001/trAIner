@@ -31,7 +31,6 @@ export type RaceRun = {
   localDate: string;
   distanceM: number | null;
   movingTimeS: number | null;
-  /** Temps écoulé : le chrono d'une course compte les arrêts (ravitaillements). */
   elapsedTimeS?: number | null;
   aerobicTrainingEffect?: number | null;
   metrics: Pick<ActivityMetrics, "structure" | "zoneShares">;
@@ -49,9 +48,9 @@ export function recognizeRace(run: RaceRun): RaceRecognition | null {
   const high = shares ? shares[3] + shares[4] : 0;
   const allOut = effort >= RACE_LIKE_AEROBIC_EFFECT || (distance.distanceKm <= 10 && high >= RACE_HIGH_ZONE_SHARE);
   if (!allOut) return null;
-  // Chrono ramené à la distance officielle (le GPS ajoute souvent quelques centaines de mètres).
-  const raw = run.elapsedTimeS && run.elapsedTimeS >= run.movingTimeS && run.elapsedTimeS <= run.movingTimeS * 1.05 ? run.elapsedTimeS : run.movingTimeS;
-  const timeS = Math.round(km > distance.distanceKm ? (raw * distance.distanceKm) / km : raw);
+  // Chrono : la durée affichée sur la séance (temps en mouvement), jamais ramenée à la distance officielle (le GPS
+  // mesure souvent un peu trop long, le parcours fait la distance) : le même chiffre partout.
+  const timeS = Math.round(run.movingTimeS);
   return { ...distance, timeS };
 }
 
@@ -81,18 +80,16 @@ export function raceVerdict(race: RaceRecognition, previous: Array<{ localDate: 
     if (gap >= 5) {
       level = "above";
       headline = `Course : ${chrono}, ${gapText(gap)} plus vite que ta meilleure (${formatClock(best.race.timeS)} le ${when}).`;
-      signals.push({ key: "race_time", tone: "good", weight: 3, primary: true, label: headline });
+      signals.push({ key: "race_time", tone: "good", weight: 3, primary: true, label: `Meilleur temps sur cette distance (avant : ${formatClock(best.race.timeS)}).` });
     } else if (gap > -5) {
       level = "in_line";
       headline = `Course : ${chrono}, ton meilleur temps égalé (${formatClock(best.race.timeS)} le ${when}).`;
-      signals.push({ key: "race_time", tone: "good", weight: 3, primary: true, label: headline });
+      signals.push({ key: "race_time", tone: "good", weight: 3, primary: true, label: `Ton meilleur temps égalé (${formatClock(best.race.timeS)}).` });
     } else {
       level = "in_line";
       headline = `Course : ${chrono}, ${gapText(gap)} de plus que ta meilleure (${formatClock(best.race.timeS)} le ${when}) ; le parcours et la météo comptent.`;
-      signals.push({ key: "race_time", tone: "neutral", weight: 3, primary: true, label: headline });
+      signals.push({ key: "race_time", tone: "neutral", weight: 3, primary: true, label: `Meilleure course précédente sur cette distance : ${formatClock(best.race.timeS)} le ${when}.` });
     }
-  } else {
-    signals.push({ key: "race_time", tone: "neutral", weight: 3, primary: true, label: headline });
   }
   signals.push(...pacing);
   const good = signals.filter((signal) => signal.tone === "good").sort((a, b) => b.weight - a.weight)[0];

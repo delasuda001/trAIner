@@ -7,10 +7,10 @@ const run = (over: Partial<RaceRun> = {}): RaceRun => ({
 });
 
 describe("course reconnue", () => {
-  it("semi couru à fond : reconnu, chrono ramené à la distance officielle", () => {
+  it("semi couru à fond : reconnu, chrono = durée affichée sur la séance", () => {
     const race = recognizeRace(run());
     expect(race?.label).toBe("semi");
-    expect(race?.timeS).toBe(Math.round((5912 * 21.0975) / 21.29));
+    expect(race?.timeS).toBe(5907);
   });
 
   it("semi en endurance (effet d'entraînement modéré) : pas une course", () => {
