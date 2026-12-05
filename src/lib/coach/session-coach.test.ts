@@ -36,9 +36,9 @@ function payloadFor(reps: number) {
 }
 
 describe("charge utile du débrief", () => {
-  it("reste sous ~4 000 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition ; session-v18 : +~250, consignes réécrites en conseils plutôt qu'en interdits, garde-fous de vocabulaire et de frontière médicale ; session-v19 : +~250, consigne inchangée en une phrase, lien à un objectif écrit, bornes, puces sans remplissage ; session-v20 : +~400, course, footing en zone, lien à l'objectif seulement s'il change, pas de « rien à corriger » à côté d'un écart)", () => {
+  it("reste sous ~4 150 tokens même pour 20 répétitions (≈ 3,2 caractères par token en français ; session-v13 : +~40 en entrée pour la ligne objectif ; session-v16 : +~150 pour les pistes à côté et la règle prescriptive ; session-v17 : +~150 pour la dynamique et l'anti-répétition ; session-v18 : +~250, consignes réécrites en conseils plutôt qu'en interdits, garde-fous de vocabulaire et de frontière médicale ; session-v19 : +~250, consigne inchangée en une phrase, lien à un objectif écrit, bornes, puces sans remplissage ; session-v20 : +~500, course, FC qui décide sur un footing, footing en zone, lien à l'objectif seulement s'il change, pas de « rien à corriger » à côté d'un écart)", () => {
     const size = buildSessionPrompt(payloadFor(20)).length + SESSION_SYSTEM_PROMPT.length;
-    expect(size / 3.2).toBeLessThan(4000);
+    expect(size / 3.2).toBeLessThan(4150);
   });
 
   it("détaille au plus 8 répétitions", () => {

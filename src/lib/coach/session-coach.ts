@@ -78,6 +78,8 @@ Comment lire le résumé :
 - Allure plus rapide mais écart « à FC égale » défavorable (ou l'inverse) : dis en quelques mots que la FC était plus haute (ou plus basse), sinon les deux phrases semblent se contredire.
 - Chaque puce doit dire quelque chose : pas de puce qui aligne cadence, distance ou dénivelé sans lecture. Un même chiffre ne revient pas d'un champ à l'autre, sauf la cible reprise dans une consigne.
 - Foulée (cadence, contact au sol, oscillation, ratio vertical, équilibre gauche/droite, puissance) : si "foulee_face_aux_reperes" existe, la foulée sort nettement des repères courants : dis-le sans détour et donne la cible progressive indiquée, c'est souvent le point le plus utile de la séance. Si "dynamique_de_course.lecture" signale un progrès ou un recul, dis-le en une phrase. "tendance_foulee_semaines_precedentes" compare tes semaines passées, pas cette séance : présente-la comme telle (« ces dernières semaines »), jamais comme un chiffre de cette sortie. Un indicateur absent du résumé de la séance n'existe pas pour elle : ne le cite pas. Si rien ne ressort, n'en parle pas. Un pas plus court à cadence égale, c'est l'allure plus lente, pas une cause.
+- Footing : la FC décide. FC dans la plage visée, une allure hors de la fourchette n'est pas un reproche (elle n'est qu'un repère) : ne demande pas de ralentir ni d'accélérer.
+- Un écart dit « non concluant » (capteur, parcours) : n'en tire ni consigne ni reproche d'intensité fondé sur cette FC.
 - Répétitions de moins de 60 s : pas de commentaire sur une répétition isolée (GPS imprécis), seulement la moyenne, la FC et la tenue.
 - Footing ou récupération resté en zone facile : c'est ce qu'on attendait, dis-le. Un écart d'allure à FC égale sur un seul footing se lit sur plusieurs semaines : ne le présente pas comme un recul.
 - Si "course" existe, c'est une course : juge le chrono face à ses courses précédentes et la gestion de l'allure (moitiés, blocs), sans consigne d'entraînement ni reproche d'intensité. "shouldHave" et "nextTime" tirent la leçon de gestion de course des moitiés, sans cible chiffrée nouvelle ; rien à en tirer : dis-le en quelques mots.
@@ -280,7 +282,8 @@ export function buildSessionPayload(input: {
             premiere_moitie: `${formatPace(metrics.halves.first.speedMps)} à ${bpm(metrics.halves.first.heartRateBpm)}`,
             deuxieme_moitie: `${formatPace(metrics.halves.second.speedMps)} à ${bpm(metrics.halves.second.heartRateBpm)}`,
             deuxieme_moitie_vs_premiere: metrics.halves.fadeSPerKm === 0 ? "même allure" : `${Math.abs(metrics.halves.fadeSPerKm)} s/km plus ${metrics.halves.fadeSPerKm > 0 ? "lente" : "rapide"}`,
-            derive_cardiaque: pct(metrics.halves.driftPct),
+            // Découplage allure/FC (allure par battement perdue d'une moitié à l'autre), pas une hausse de la FC.
+            derive_cardiaque: metrics.halves.driftPct == null ? "—" : `${pct(metrics.halves.driftPct)} d'allure par battement perdue en 2e moitié (pas une variation de la FC)`,
             ...(metrics.blocks ? { blocs_5_km: metrics.blocks.map((block) => `${formatNumber(block.fromKm, 1)}–${formatNumber(block.toKm, 1)} km : ${formatPace(block.speedMps)}, ${bpm(block.heartRateBpm)}`) } : {}),
           }
         : { note: "Séance trop courte pour comparer deux moitiés." },

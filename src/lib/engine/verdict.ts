@@ -85,7 +85,7 @@ export function buildSignals(metrics: ActivityMetrics, deltas: ComparisonDeltas)
       label: terrainBias
         ? `${base}, mais avec ${formatNumber(Math.abs(climbGap as number))} m de D+ par km de ${(climbGap as number) > 0 ? "plus" : "moins"} : écart non concluant.`
         : implausible
-          ? `${base} : écart trop grand pour être réel (FC du capteur probablement faussée), non concluant.`
+          ? `${base} : écart trop grand pour venir de la forme (capteur, parcours ou conditions du jour), non concluant.`
           : slowerOnEasy
             ? `${base} : sur un footing, ça suit la fatigue, la chaleur ou le parcours ; à lire sur plusieurs semaines.`
             : `${base}.`,
