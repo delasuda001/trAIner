@@ -933,3 +933,23 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   conseil « à mettre à jour » chez les profils concernés.
 - Profils le 4 déc. : Bastien « Lundi ou mardi » (contrainte), Marie « Demain ou dimanche », Charles « Aujourd'hui ou
   demain », Benoît « Jeudi ou vendredi » (court le jeudi), profil de test de Bastien (15 j sans courir) : reprise sans jour.
+
+## Moteur fiabilisé (5 déc., branche `claude/project-thread-9bce8s`, EN LIGNE `0444cba`)
+
+- Déploiement : `.claude/settings.json` autorise `scripts/sillage-env.sh promote` et `rollback` (règle posée par Bastien) :
+  lancer la commande nue, arbre propre. La revue de décembre (`c16003f`) est passée en prod le même jour.
+- Footing (`verdict.ts`, `easyRunInZone`) : resté en zone facile, un écart d'allure à FC égale plus lent est neutre
+  (« à lire sur plusieurs semaines ») ; signal `easy_in_zone`, titre « Footing réussi ». Plus rapide reste « au-dessus ».
+  Sorti de la zone : reproche inchangé.
+- Course (`race.ts`) : 5 km, 10 km, semi, marathon (−1 % / +3,5 % de distance), continu, effet aérobie ≥ 4,5 (ou ≥ 60 %
+  en Z4–Z5 jusqu'au 10 km). Jamais d'indice dans le nom (« Course à pied » partout). Comparée aux courses précédentes
+  de même distance (3 ans), chrono = durée affichée, aucune consigne (`prescription.status = none`), titre
+  « Course · semi-marathon », clé `course` dans la charge utile du coach.
+- Allure facile unique (`easy-pace.ts`, `easyPaceTarget`) : analyse (FC jugée = toute la Z2), prochaine séance et
+  conseil du jour partagent la même allure (FC habituelle de footing ± 5 bpm, recalée sur ses footings réels).
+- Zones : montre en % de FC max avec FC seuil mesurée → Z2 relevée jusqu'à 85 % du seuil (`recalibrateEasyZones`,
+  `basis: "threshold"`). Zones ancrées sur le seuil : jamais touchées.
+- Cartes : volume moyen sur les semaines terminées, fenêtre de la progression affichée, « hors course » sur la plus longue.
+- Conséquence : les analyses des séances concernées s'affichent « à mettre à jour » (charge utile changée), rien relancé.
+- Reste de la revue (consignes, à passer au banc) : lien à l'objectif répété, « rien à corriger » à côté d'un écart,
+  conseil du jour répétitif, remplissage, multisport ; accueil sur téléphone ; codes invités plus longs.
