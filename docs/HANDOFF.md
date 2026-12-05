@@ -955,6 +955,6 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   conseil du jour répétitif, remplissage, multisport ; accueil sur téléphone ; codes invités plus longs.
 - Accueil sur téléphone (EN TEST seulement, `be6925c`, données de test recopiées le 5 déc.) : dernière séance juste
   après le conseil, forme en 4 pastilles (comparaisons et courbes à déplier), objectif réduit au levier principal,
-  volume, intensité et séances récentes repliés : 4,7 écrans au lieu de 5,5 (profil admin, vue complète). À promouvoir
+  volume, intensité et séances récentes repliés : 4,7 écrans (profil admin, vue complète ; la revue en comptait environ 8). À promouvoir
   si Bastien valide. Pistes proposées ensuite : bilan de course, semaine type modifiable, positionnement « le coach
   qui ne te ment pas » (chaque conseil porte son chiffre, « rien à changer » quand c'est vrai).
