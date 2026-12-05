@@ -1041,3 +1041,15 @@ html[data-view-as] .topbar { top: 37px; }
   table.data th.bar-cell, table.data td.bar-cell { display: none; }
   table.data th, table.data td { padding-left: 5px; padding-right: 5px; }
 }
+
+/* Accueil sur téléphone (test, 5 déc.) : forme en 4 pastilles, historique replié. */
+@media (max-width: 820px) {
+  .recovery-row .grid-4 { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .recovery-row .kpi { padding: 12px 14px; }
+  .recovery-row .kpi-question { font-size: 12.5px; }
+  .recovery-row .kpi-value { font-size: 26px; margin-top: 4px; }
+  .recovery-row .kpi-meaning { font-size: 11px; }
+  /* Objectif sur l'accueil : le levier principal et l'action ; le détail est sur la page Objectif. */
+  .home-hero .essential-goal .essential-note, .home-hero .lever-bars li:not(.main) { display: none; }
+  .history-fold:not([data-open]) .expand-toggle { margin-top: 0; padding: 14px 16px; width: 100%; justify-content: space-between; border: 2px solid currentColor; border-radius: var(--sl-radius-sm); opacity: 1; }
+}

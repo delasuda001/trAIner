@@ -3,6 +3,7 @@ import type { Member } from "@/lib/profiles/types";
 import { CoachRequest } from "@/components/coach-request";
 import { IntensityCard, LastSessionCard, MissingInfo, ProgressionCard, RecentList, RecoveryRow, SuggestionCard, VolumeCard } from "@/components/dashboard/cards";
 import { SessionCalendar } from "@/components/dashboard/session-calendar";
+import { ExpandToggle } from "@/components/dashboard/expand-toggle";
 import { formatDate } from "@/lib/formatters";
 import { zonesSourceSentence } from "@/lib/engine/zones";
 import { getDashboard } from "@/lib/server/analytics";
@@ -99,6 +100,11 @@ function renderHome(member: Member, query: string | null) {
       {head}
       {hero}
 
+      {/* Dernière séance juste après le conseil : c'est la deuxième chose qu'on vient voir. */}
+      <section className="section">
+        <LastSessionCard dashboard={dashboard} coach={lastCoach} />
+      </section>
+
       <section className="section">
         <div className="section-head">
           <h2 className="section-title">Forme et récupération</h2>
@@ -109,16 +115,16 @@ function renderHome(member: Member, query: string | null) {
 
       <MissingInfo dashboard={dashboard} />
 
-      <section className="section">
-        <LastSessionCard dashboard={dashboard} coach={lastCoach} />
-      </section>
-
-      <section className="section grid grid-main-side" style={{ alignItems: "start" }}>
-        <div className="stack">
-          <VolumeCard dashboard={dashboard} />
-          <IntensityCard dashboard={dashboard} />
+      {/* Téléphone : historique replié derrière une ligne (l'accueil tient en quelques écrans). */}
+      <section className="section card-collapsible history-fold">
+        <ExpandToggle label="Volume, intensité et séances récentes" />
+        <div className="grid grid-main-side card-more" style={{ alignItems: "start" }}>
+          <div className="stack">
+            <VolumeCard dashboard={dashboard} />
+            <IntensityCard dashboard={dashboard} />
+          </div>
+          <RecentList dashboard={dashboard} />
         </div>
-        <RecentList dashboard={dashboard} />
       </section>
     </>
   );

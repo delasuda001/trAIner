@@ -217,8 +217,8 @@ function Kpi({ icon, question, value, unit, compare, meaning, tone, chart, shado
     <div className="card kpi" style={{ ["--shadow-color" as string]: shadow }}>
       <div className="kpi-question">{icon}{question}</div>
       <div className="kpi-value">{value}{unit && value !== "—" ? <span className="unit">{unit}</span> : null}</div>
-      <div className="kpi-compare num"><Say tu={compare} /></div>
-      {chart}
+      <div className="kpi-compare num card-more"><Say tu={compare} /></div>
+      <div className="card-more">{chart}</div>
       <div className="kpi-meaning"><ToneDot tone={tone} /><Say tu={meaning} /></div>
     </div>
   );
@@ -230,12 +230,16 @@ export function RecoveryRow({ dashboard }: { dashboard: Dashboard }) {
   const hrvInfo = hrvMeaning(recovery);
   const sleepInfo = sleepMeaning(recovery);
   const rhrInfo = restingHrMeaning(recovery);
+  // Téléphone : 4 pastilles courtes (valeur et lecture) ; les comparaisons et courbes se déplient sur place.
   return (
+    <div className="card-collapsible recovery-row">
     <div className="grid grid-4">
       <Kpi shadow="var(--sl-orange)" icon={<Waves size={14} />} question="Ma charge est-elle raisonnable ?" value={String(load.acute7d)} unit="charge Garmin, 7 j" compare={load.ratio != null ? `contre ${load.chronicWeekly28d}/sem. en moyenne (×${formatNumber(load.ratio, 1)})` : "—"} meaning={loadInfo.text} tone={loadInfo.tone} chart={<Sparkline points={load.weeks.map((week) => ({ date: week.weekStart, value: week.load }))} unit="de charge" />} />
       <Kpi shadow="var(--sl-green)" icon={<HeartPulse size={14} />} question="Ma VFC est-elle normale ?" value={recovery.hrv.latest != null ? String(Math.round(recovery.hrv.latest)) : "—"} unit="ms cette nuit" compare={hrvCompare(recovery)} meaning={hrvInfo.text} tone={hrvInfo.tone} chart={<Sparkline points={recovery.hrv.series} unit="ms" />} />
       <Kpi shadow="var(--sl-blue)" icon={<Moon size={14} />} question="Ai-je assez dormi ?" value={recovery.sleep.latest != null ? formatDuration(recovery.sleep.latest) : "—"} compare={sleepCompare(recovery)} meaning={sleepInfo.text} tone={sleepInfo.tone} chart={<Sparkline points={recovery.sleep.series} unit="" format="duration" />} />
       <Kpi shadow="var(--sl-pink)" icon={<HeartPulse size={14} />} question="Ma FC de repos ?" value={recovery.restingHr.latest != null ? String(Math.round(recovery.restingHr.latest)) : "—"} unit="bpm" compare={restingHrCompare(recovery)} meaning={rhrInfo.text} tone={rhrInfo.tone} chart={<Sparkline points={recovery.restingHr.series} unit="bpm" />} />
+    </div>
+    <ExpandToggle label="Comparaisons et courbes" />
     </div>
   );
 }
@@ -254,7 +258,7 @@ export function LastSessionCard({ dashboard, coach }: { dashboard: Dashboard; co
   const zone = calendarZone(metrics.kind, metrics.zoneShares) as Zone | null;
   const href = `/activities/${encodeURIComponent(activity.id)}`;
   return (
-    <section className="card" style={{ ["--shadow-color" as string]: zoneColor(zone) }} aria-labelledby="last-title">
+    <section className="card card-collapsible" style={{ ["--shadow-color" as string]: zoneColor(zone) }} aria-labelledby="last-title">
       <div className="row-between" style={{ flexWrap: "wrap" }}>
         <div className="row">
           <SessionGlyph family={familyOfKind(metrics.kind)} zone={zone} />
@@ -272,7 +276,8 @@ export function LastSessionCard({ dashboard, coach }: { dashboard: Dashboard; co
         <Fact label="Allure moy." value={formatPace(activity.averageSpeedMps).replace("/km", "")} unit="/km" />
         <Fact label="FC moy." value={activity.averageHeartRateBpm ? String(Math.round(activity.averageHeartRateBpm)) : "—"} unit="bpm" />
       </div>
-      <SessionPoints ready={ready} prescription={last.prescription} fallbackKeep={verdict.wentWell} metrics={metrics} />
+      <div className="card-more"><SessionPoints ready={ready} prescription={last.prescription} fallbackKeep={verdict.wentWell} metrics={metrics} /></div>
+      <ExpandToggle label="Ce qui a marché, à travailler" />
       <div className="row-between" style={{ alignItems: "center", marginTop: 16, flexWrap: "wrap" }}>
         {shown && !stale ? <span className="muted small"><CoachStamp model={shown.model} createdAt={shown.createdAt} />{verdict.fewComparables ? " · comparaison fragile (moins de 3 séances comparables)" : ""}</span> : stale && shown ? <span className="row small" style={{ flexWrap: "wrap" }}><CoachStamp model={shown.model} createdAt={shown.createdAt} /><CoachRequest endpoint={`/api/activities/${encodeURIComponent(activity.id)}/coach`} label="Mettre à jour l'analyse" queueLabel={`Analyse de la séance du ${formatDate(activity.localDate, "short")}`} /></span> : <CoachRequest endpoint={`/api/activities/${encodeURIComponent(activity.id)}/coach`} label="Demander l'analyse du coach" queueLabel={`Analyse de la séance du ${formatDate(activity.localDate, "short")}`} initialError={coach?.status === "error" ? coach.message : null} />}
         <Link href={href} className="btn btn-primary">Voir la séance <ArrowRight size={14} /></Link>
