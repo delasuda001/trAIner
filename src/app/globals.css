@@ -1049,7 +1049,7 @@ html[data-view-as] .topbar { top: 37px; }
   .recovery-row .kpi-question { font-size: 12.5px; }
   .recovery-row .kpi-value { font-size: 26px; margin-top: 4px; }
   .recovery-row .kpi-meaning { font-size: 11px; }
-  /* Objectif sur l'accueil : le levier principal et l'action ; le détail est sur la page Objectif. */
-  .home-hero .essential-goal .essential-note, .home-hero .lever-bars li:not(.main) { display: none; }
+  /* Objectif sur l'accueil : allure du moment face à l'objectif et leviers, sans la plus longue sortie (sauf si c'est le levier principal). */
+  .home-hero .lever-bars li[data-lever="long_run"]:not(.main) { display: none; }
   .history-fold:not([data-open]) .expand-toggle { margin-top: 0; padding: 14px 16px; width: 100%; justify-content: space-between; border: 2px solid currentColor; border-radius: var(--sl-radius-sm); opacity: 1; }
 }

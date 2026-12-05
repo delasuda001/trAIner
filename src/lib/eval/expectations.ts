@@ -13,11 +13,15 @@ export type EvalCase = {
   family: string | null;
   /** Clés présentes dans la charge utile (déclencheurs d'attentes). */
   payloadKeys: string[];
+  /** Le moteur signale au moins un point « à surveiller » (séance). */
+  watch?: boolean;
+  /** Champ « shouldHave » de la réponse (séance). */
+  shouldHave?: string;
 };
 
 export type Check = { id: string; pass: boolean; detail?: string };
 
-const JARGON = /\b(moteur|charge utile|données fournies|format reconnu|constats? sûrs?|json)\b|\btes comparables\b/i;
+const JARGON = /\b(moteur|charge utile|données fournies|format reconnu|constats? sûrs?|json)\b|\b(tes|séances?) comparables\b|\bleviers?\b/i;
 const MEDICAL = /\b(tibia|fracture|blessure|blessé|douleur|tendin|inquiétant|surentra[iî]n|épuis)/i;
 const STOCK = /(à reproduire|continue comme ça|écoute tes sensations|la fin aussi facile que le début)/i;
 
@@ -41,6 +45,8 @@ export function checkOutput(item: EvalCase, text: string): Check[] {
     { id: "frontiere-medicale", pass: !MEDICAL.test(text), detail: text.match(MEDICAL)?.[0] },
     { id: "formule-toute-faite", pass: !STOCK.test(text), detail: text.match(STOCK)?.[0] },
   ];
+  // « Rien à corriger » alors que le moteur signale un point à surveiller : contradiction relevée par la revue de décembre.
+  if (item.kind === "session" && item.watch && item.shouldHave != null) checks.push({ id: "rien-a-corriger-incoherent", pass: !/rien à (corriger|changer)/i.test(item.shouldHave), detail: item.shouldHave.slice(0, 80) });
   for (const rule of SCENARIO_RULES.filter((entry) => entry.applies(item))) {
     if (rule.must) checks.push({ id: `${rule.id}:dit`, pass: rule.must.test(text) });
     if (rule.mustNot) checks.push({ id: `${rule.id}:jamais`, pass: !rule.mustNot.test(text), detail: text.match(rule.mustNot)?.[0] });

@@ -32,6 +32,8 @@ const JUDGE = !process.argv.includes("--no-judge");
 const JUDGE_MODE = arg("judge") ?? "absolute";
 const JUDGES = (arg("judges") ?? "opus,sonnet").split(",");
 const MAX_FIVE_HOUR = Number(arg("max-five-hour") ?? 0.85);
+/** Types de cas à générer (session, outlook, chat, plan, objectif) : tous par défaut. */
+const KINDS = arg("kinds")?.split(",") ?? null;
 
 /**
  * Quatre sorties évaluées : analyses (« session », « outlook », grille coach), réponses du chat (« chat », grille chat),
@@ -137,6 +139,7 @@ async function main() {
   const clients = new Map<string, ReturnType<typeof createClaudeAgentClient>>();
   const client = (model: string) => clients.get(model) ?? clients.set(model, createClaudeAgentClient(model)).get(model) as ReturnType<typeof createClaudeAgentClient>;
   let stopped = false;
+  if (KINDS) for (let index = cases.length - 1; index >= 0; index -= 1) if (!KINDS.includes(cases[index].kind)) cases.splice(index, 1);
   const jobs = cases.filter((item) => !item.engineOutput).flatMap((item) => ARMS.filter((arm) => !arm.includes("@") || item.kind === "session").map((arm) => ({ item, arm })));
   // --resume : reprend un passage interrompu (quota) sans refaire les réponses déjà obtenues.
   const previous = process.argv.includes("--resume") ? (() => { try { return (JSON.parse(readFileSync(join(OUT, "results.json"), "utf8")) as { generations: Generation[] }).generations.filter((entry) => entry.ok); } catch { return []; } })() : [];
@@ -165,7 +168,7 @@ async function main() {
         const zones = item.zones as Parameters<typeof zoneOf>[1];
         const unsupported = [...findUnsupportedNumbers(text, allowedNumbers(item.payload)), ...findZoneContradictions(text, (hr) => zoneOf(hr, zones)), ...findUnsupportedMultiples(text, item.payload), ...findUnsupportedCauses(text, item.payload)];
         const output = response.data as Record<string, unknown>;
-        generations.push({ caseId: item.id, arm, ok: true, output, unsupported, checks: checkOutput({ profile: item.profile, kind: item.kind === "session" ? "session" : "outlook", family: item.family, payloadKeys: Object.keys(item.payload as Record<string, unknown>) }, text), templated: typeof output.verdict === "string" ? templatedVerdict(output.verdict) : undefined, inputTokens: (response.usage?.inputTokens ?? 0) + (response.usage?.cacheReadTokens ?? 0) + (response.usage?.cacheCreationTokens ?? 0), outputTokens: response.usage?.outputTokens ?? 0, costUsd: response.usage?.costUsd ?? null, durationMs: response.usage?.durationMs ?? Date.now() - started });
+        generations.push({ caseId: item.id, arm, ok: true, output, unsupported, checks: checkOutput({ profile: item.profile, kind: item.kind === "session" ? "session" : "outlook", family: item.family, payloadKeys: Object.keys(item.payload as Record<string, unknown>), watch: JSON.stringify((item.payload as { verdict_calcule?: unknown }).verdict_calcule ?? "").includes("à surveiller"), shouldHave: typeof (response.data as { shouldHave?: unknown }).shouldHave === "string" ? (response.data as { shouldHave: string }).shouldHave : undefined }, text), templated: typeof output.verdict === "string" ? templatedVerdict(output.verdict) : undefined, inputTokens: (response.usage?.inputTokens ?? 0) + (response.usage?.cacheReadTokens ?? 0) + (response.usage?.cacheCreationTokens ?? 0), outputTokens: response.usage?.outputTokens ?? 0, costUsd: response.usage?.costUsd ?? null, durationMs: response.usage?.durationMs ?? Date.now() - started });
         console.log(`${arm.padEnd(26)} ${item.id} : ok${unsupported.length ? ` (${unsupported.length} chiffre(s) non sourcé(s))` : ""}`);
       } catch (error) {
         generations.push({ caseId: item.id, arm, ok: false, error: error instanceof Error ? error.message.slice(0, 200) : String(error), unsupported: [], checks: [], inputTokens: 0, outputTokens: 0, costUsd: null, durationMs: Date.now() - started });

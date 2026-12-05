@@ -210,12 +210,13 @@ export function sessionPayload(analysis: SessionAnalysis) {
 
 /**
  * Ce que le coach a écrit récemment (hors empreinte) : verdict, point à garder, lien à l'objectif et pistes des
- * 2 dernières analyses d'autres séances, ou dernier conseil du jour. Sert à varier d'une fois sur l'autre.
+ * 3 dernières analyses d'autres séances, ou des 3 derniers conseils du jour. Sert à varier d'une fois sur l'autre.
  */
 function recentlySaid(kind: "session" | "outlook", exceptSubject: string): string[] {
   const rows = createCoachOutputRepository().recent(kind, 4).filter((row) => row.subject !== exceptSubject || kind === "outlook");
   const fields = kind === "session" ? ["verdict", "keep", "goalLink", "sideWork", "detail"] : ["executionTip", "suggestionWhy", "progressionSentence"];
-  return rows.slice(0, kind === "session" ? 2 : 1).flatMap((row) => {
+  // Trois dernières sorties : un lien à l'objectif ou une phrase de progression ne revient plus un jour sur deux.
+  return rows.slice(0, 3).flatMap((row) => {
     try {
       const output = JSON.parse(row.outputJson) as Record<string, unknown>;
       return fields.map((field) => output[field]).filter((value): value is string => typeof value === "string" && value.length > 0);
