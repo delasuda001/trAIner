@@ -958,3 +958,12 @@ les seuils 4:01 / 4:02 et « l'allure du moment ». Règles générales, vérifi
   volume, intensité et séances récentes repliés : 4,7 écrans (profil admin, vue complète ; la revue en comptait environ 8). À promouvoir
   si Bastien valide. Pistes proposées ensuite : bilan de course, semaine type modifiable, positionnement « le coach
   qui ne te ment pas » (chaque conseil porte son chiffre, « rien à changer » quand c'est vrai).
+- Consignes session-v20 (EN LIGNE le 5 déc., depuis la branche locale `prod-2026-12-05` = branche du fil sans l'accueil
+  téléphone, qui reste en test) : banc `data/test/eval/2026-12-05-v20` (v20 contre v19) et `-v20b` (v20 corrigée),
+  20 séances, juge Opus : v19 3,76, v20b 3,90 ; attentes ratées 16 → 1 ; hors limite médicale 2 → 0. Contrôles
+  gratuits ajoutés : « levier », « séances comparables », « rien à corriger » à côté d'un point à surveiller.
+  `coach-eval.ts --kinds=session` limite aux séances. DEJA_DIT couvre les 3 dernières sorties (séance et conseil du jour).
+  Restes relevés par le juge : une note du coureur (soirée, nuit courte) n'est jamais reliée à la séance (règle
+  médicale actuelle, à arbitrer par Bastien) ; « plus lent à FC égale » puis « tu vas plus vite » (écart brut/corrigé) ;
+  répétitions un peu sous la cible jugées « rien à corriger » par le moteur (tolérance 3 s/km).
+- Pour promouvoir l'accueil téléphone : promote depuis la branche du fil (elle le contient).
