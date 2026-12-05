@@ -1,0 +1,1 @@
+{"permissions":{"allow":["Bash(scripts/sillage-env.sh promote)","Bash(scripts/sillage-env.sh rollback)"]}}
