@@ -84,7 +84,7 @@ describe("régularité d'un coureur multisport", () => {
 describe("sortie longue de la semaine type après un semi en course", () => {
   it("la course ne fixe pas la distance : seules les sorties d'entraînement comptent", () => {
     const runs = [{ localDate: addDays(today, -19), distanceM: 12_900 }, { localDate: addDays(today, -6), distanceM: 21_240, raceLike: true }];
-    expect(nextLongRunKm(runs, today, 20)).toEqual({ km: 13, step: false, longestKm: 12.9 });
+    expect(nextLongRunKm(runs, today, 20)).toEqual({ km: 13, step: false, longestKm: 12.9, excludesRace: true });
     expect(nextLongRunKm(runs.map((run) => ({ ...run, raceLike: false })), today, 20).km).toBe(20);
   });
 });

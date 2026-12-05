@@ -223,14 +223,16 @@ export function longRunBenchmarkKm(distanceKm: number, goalPaceS: number): numbe
  * semaines a été tenue deux fois en 4 semaines (à 0,7 km près), sinon on la consolide ;
  * jamais au-delà du repère.
  */
-export function nextLongRunKm(runs: GapRun[], today: string, benchmarkKm: number): { km: number; step: boolean; longestKm: number } {
+export function nextLongRunKm(runs: GapRun[], today: string, benchmarkKm: number): { km: number; step: boolean; longestKm: number; excludesRace: boolean } {
   // Une course (semi en compétition…) prouve la distance mais ne se refait pas en sortie longue : seules les sorties d'entraînement comptent.
   const recent = runs.filter((run) => !run.raceLike && run.localDate > addDays(today, -7 * GAP_WINDOW_WEEKS) && run.localDate <= today);
   const longestKm = Math.max(0, ...recent.map((run) => (run.distanceM ?? 0) / 1000));
   const base = Math.max(6, Math.round(longestKm));
   const held = recent.filter((run) => run.localDate > addDays(today, -28) && (run.distanceM ?? 0) / 1000 >= longestKm - 0.7).length;
   const step = held >= 2 && base < benchmarkKm;
-  return { km: Math.min(benchmarkKm, step ? base + LONG_STEP_KM : base), step, longestKm: Math.round(longestKm * 10) / 10 };
+  // Une course plus longue a été écartée : le texte le dit (sinon « ta plus longue » contredit la jauge de l'objectif).
+  const excludesRace = runs.some((run) => run.raceLike && run.localDate > addDays(today, -7 * GAP_WINDOW_WEEKS) && run.localDate <= today && (run.distanceM ?? 0) / 1000 > longestKm + 0.05);
+  return { km: Math.min(benchmarkKm, step ? base + LONG_STEP_KM : base), step, longestKm: Math.round(longestKm * 10) / 10, excludesRace };
 }
 
 /**

@@ -194,7 +194,7 @@ export function ProgressionCard({ dashboard }: { dashboard: Dashboard }) {
           </div>
           <div className="facts" style={{ marginTop: 12 }}>
             <Fact label="VO2max (montre)" value={formatNumber(progression.vo2max.latest, 1)} sub={progression.vo2max.delta != null ? `${progression.vo2max.delta >= 0 ? "+" : "−"}${formatNumber(Math.abs(progression.vo2max.delta), 1)} en ${progression.windowWeeks} sem.` : undefined} />
-            <Fact label="Volume course" value={formatNumber(progression.recent.runKmPerWeek, 1)} unit="km/sem" sub={`avant : ${formatNumber(progression.previous.runKmPerWeek, 1)}`} />
+            <Fact label={`Volume course (${progression.windowWeeks} sem.)`} value={formatNumber(progression.recent.runKmPerWeek, 1)} unit="km/sem" sub={`avant : ${formatNumber(progression.previous.runKmPerWeek, 1)}`} />
             <Fact label="Sorties faciles mesurées" value={String(progression.recent.runs)} sub={`contre ${progression.previous.runs} avant`} />
           </div>
         </details>
@@ -292,12 +292,14 @@ function ZoneLegend() {
 
 export function VolumeCard({ dashboard }: { dashboard: Dashboard }) {
   const { weeks } = dashboard.load;
-  const total = weeks.reduce((sum, week) => sum + week.runKm, 0);
+  // Semaine en cours exclue de la moyenne (un lundi la ferait chuter) : mêmes semaines terminées que l'objectif.
+  const done = weeks.slice(0, -1);
+  const total = done.reduce((sum, week) => sum + week.runKm, 0);
   return (
     <section className="card" style={{ ["--shadow-color" as string]: "var(--sl-blue)" }}>
       <div className="section-head">
         <h2 className="section-title" style={{ fontSize: 26 }}>Volume, 12 semaines</h2>
-        <span className="section-note num">{formatNumber(total / weeks.length, 1)} km/sem en moyenne · couleur = type de séance</span>
+        <span className="section-note num">{formatNumber(done.length ? total / done.length : 0, 1)} km/sem en moyenne sur les {done.length} semaines terminées · couleur = type de séance</span>
       </div>
       <WeeklyVolumeChart weeks={weeks} />
       <ZoneLegend />

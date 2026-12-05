@@ -107,6 +107,8 @@ export type WeekPlan = {
   longRunStep: boolean;
   /** Plus longue sortie des 8 dernières semaines (km). */
   longestKm: number;
+  /** Une course plus longue a été écartée de « ta plus longue » (elle ne se refait pas en sortie longue). */
+  longestExcludesRace?: boolean;
   /** Levier en clair : « la fréquence », « la sortie longue »… */
   lever: string;
   race: string;
@@ -277,7 +279,7 @@ function longRunSession(input: SuggestionInput, plan: WeekPlan): SuggestedSessio
     type: "long",
     title: `Sortie longue : ${plan.longRunKm} km`,
     durationMin,
-    structure: `${plan.longRunKm} km en continu et réguliers (ta plus longue des 8 dernières semaines : ${formatKm(plan.longestKm)} km) ; les 15 dernières minutes aussi faciles que les 15 premières.`,
+    structure: `${plan.longRunKm} km en continu et réguliers (ta plus longue des 8 dernières semaines${plan.longestExcludesRace ? " hors course" : ""} : ${formatKm(plan.longestKm)} km) ; les 15 dernières minutes aussi faciles que les 15 premières.`,
     target,
   };
 }

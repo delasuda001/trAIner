@@ -139,7 +139,7 @@ describe("sorties possibles déclarées (plafond de l'agenda)", () => {
 describe("prochaine sortie longue", () => {
   it("+2 km quand la plus longue a été tenue deux fois en 4 semaines, sinon on consolide ; jamais au-delà du repère", () => {
     const held = [{ localDate: addDays(today, -4), distanceM: 11000 }, { localDate: addDays(today, -18), distanceM: 10400 }];
-    expect(nextLongRunKm(held, today, 18)).toEqual({ km: 13, step: true, longestKm: 11 });
+    expect(nextLongRunKm(held, today, 18)).toMatchObject({ km: 13, step: true, longestKm: 11, excludesRace: false });
     expect(nextLongRunKm([{ localDate: addDays(today, -4), distanceM: 11000 }, { localDate: addDays(today, -18), distanceM: 9000 }], today, 18)).toMatchObject({ km: 11, step: false });
     expect(nextLongRunKm([{ localDate: addDays(today, -4), distanceM: 17500 }, { localDate: addDays(today, -11), distanceM: 17200 }], today, 18)).toMatchObject({ km: 18 });
   });

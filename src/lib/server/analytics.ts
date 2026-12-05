@@ -294,7 +294,7 @@ function weekPlanFor(goal: Goal | null, gaps: GoalGap[], runs: AnalyzedRun[], to
   if (benchmark == null) return null;
   const long = nextLongRunKm(runs.map((run) => ({ localDate: run.localDate, distanceM: run.distanceM, raceLike: isRaceLikeEffort({ family: run.metrics.family, movingTimeS: run.movingTimeS, aerobicTrainingEffect: run.row.aerobicTrainingEffect }) })), today, benchmark);
   // Sorties possibles déclarées = plafond de la semaine type (l'écart à l'objectif ne propose jamais plus).
-  return { runsPerWeek: goal?.runsPerWeek ?? gap.nextRunsPerWeek, longRunKm: long.km, longRunStep: long.step, longestKm: long.longestKm, lever: LEVER_WORDS[gap.main as string] ?? "la fréquence", race: gap.race };
+  return { runsPerWeek: goal?.runsPerWeek ?? gap.nextRunsPerWeek, longRunKm: long.km, longRunStep: long.step, longestKm: long.longestKm, longestExcludesRace: long.excludesRace, lever: LEVER_WORDS[gap.main as string] ?? "la fréquence", race: gap.race };
 }
 
 /** Registre du profil actif : les phrases du moteur sont vouvoyées pour un invité, inchangées pour Bastien. */
