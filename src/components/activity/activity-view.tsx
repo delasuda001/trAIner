@@ -354,7 +354,7 @@ function DetailTable({ analysis }: { analysis: SessionAnalysis }) {
 export function ActivityView({ view, coach, versions = [], viewing = null }: { view: View; coach: CoachResult<SessionCoachOutput> | null; versions?: CoachVersion[]; viewing?: string | null }) {
   const { activity, analysis } = view;
   const sport = SPORT_LABELS[activity.sport as Sport] ?? activity.sport;
-  const title = analysis ? sessionTitle(analysis.metrics) : sport;
+  const title = analysis?.race ? `Course · ${analysis.race.name}` : analysis ? sessionTitle(analysis.metrics) : sport;
   const intensity = analysis?.metrics.work ? INTERVAL_INTENSITY_LABELS[analysis.metrics.kind] : null;
   const family = analysis ? familyOfKind(analysis.metrics.kind) : "other";
   const time = activity.startTimeLocal.slice(11, 16).replace(":", " h ");

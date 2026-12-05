@@ -260,7 +260,7 @@ export function LastSessionCard({ dashboard, coach }: { dashboard: Dashboard; co
           <SessionGlyph family={familyOfKind(metrics.kind)} zone={zone} />
           <div>
             <div className="card-eyebrow">Dernière séance · {formatDate(activity.localDate, "long")}</div>
-            <h2 id="last-title" className="section-title" style={{ fontSize: 30, marginTop: 2 }}>{sessionTitle(metrics)}</h2>
+            <h2 id="last-title" className="section-title" style={{ fontSize: 30, marginTop: 2 }}>{last.race ? `Course · ${last.race.name}` : sessionTitle(metrics)}</h2>
           </div>
         </div>
         <Badge tone={tone.tone} icon={tone.icon} label={<Say tu={`${VERDICT_LABELS[verdict.level]}${last.deltas.count ? ` · ${last.deltas.count} comparable${last.deltas.count > 1 ? "s" : ""}` : ""}`} />} />

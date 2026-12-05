@@ -220,6 +220,8 @@ export function buildSessionPayload(input: {
   goalLever?: GoalLeverKey | null;
   /** Tendance de la foulée sur les sorties faciles (lignes qui ressortent seulement). */
   dynamicsTrend?: string[];
+  /** Effort de course reconnu : jugé sur le chrono face aux courses, sans consigne d'entraînement. */
+  race?: { name: string; timeS: number } | null;
 }) {
   const { session, metrics, deltas, verdict, zones, context } = input;
   const pistes = sideWork({ metrics, goalLever: input.goalLever ?? null, reference: comparableReference(deltas) }).map((item) => item.text);
@@ -239,10 +241,13 @@ export function buildSessionPayload(input: {
   const workGain = deltas.work?.paceAtEqualHrGainSPerKm ?? null;
   const prescription = input.prescription ?? null;
   return {
-    format_reconnu: prescription?.status === "none" ? `non : ${prescription.reason}` : "oui",
+    format_reconnu: input.race ? "course" : prescription?.status === "none" ? `non : ${prescription.reason}` : "oui",
+    ...(input.race
+      ? { course: { distance: input.race.name, chrono: formatClock(input.race.timeS), lecture: "effort de course : le chrono face à ses courses précédentes et la gestion de l'allure ; aucun reproche d'intensité, aucune consigne d'entraînement, aucune comparaison avec des footings" } }
+      : {}),
     seance: {
       date: formatDate(session.localDate, "long"),
-      type: sessionTitle(metrics),
+      type: input.race ? `Course · ${input.race.name}` : sessionTitle(metrics),
       intensite: work ? (INTERVAL_INTENSITY_LABELS[metrics.kind] ?? "—") : SESSION_KIND_LABELS[metrics.kind],
       terrain: session.sport === "trail_running" ? "trail" : session.sport === "treadmill_running" ? "tapis" : "route",
       distance: formatDistance(session.distanceM, 2),

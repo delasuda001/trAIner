@@ -28,7 +28,8 @@ import { detectComeback, strideWorkReason, suggestNextSession, type Suggestion, 
 import { estimateThreshold, type ThresholdEstimate } from "@/lib/engine/threshold";
 import type { EasySample } from "@/lib/engine/easy-pace";
 import { AVERAGE_WINDOW_WEEKS, goalGap, longRunBenchmarkKm, nextLongRunKm, primaryGap, structuralLever, type GoalGap } from "@/lib/engine/goal-gap";
-import { classifyVerdict, type SessionVerdict } from "@/lib/engine/verdict";
+import { buildSignals, classifyVerdict, type SessionVerdict } from "@/lib/engine/verdict";
+import { raceVerdict, recognizeRace, type RaceRecognition } from "@/lib/engine/race";
 import { fallbackZones, recalibrateEasyZones, zonesFromHistory, type EasyZonesRecalibration, type ZonesSource } from "@/lib/engine/zones";
 import { activeMember } from "@/lib/profiles/context";
 import { registerForRole, voiceDeep, type Register } from "@/lib/register";
@@ -181,6 +182,8 @@ export type SessionAnalysis = {
   goalGaps: GoalGap[];
   /** Tendance de la foulée sur les sorties faciles, vue le jour de la séance (null faute de sorties mesurées). */
   dynamicsTrend: DynamicsTrend | null;
+  /** Effort de course reconnu (distance de course, à fond) : jugé sur le chrono, face aux courses. */
+  race: RaceRecognition | null;
 };
 
 export type SessionContext = {
@@ -303,12 +306,23 @@ export function analyzeSession(activityId: string, context: Context = loadContex
   const current = context.runs.find((run) => run.id === activityId);
   if (!current) return null;
   const history = context.runs.filter((run) => run.startTimeUtc < current.startTimeUtc);
-  const comparables = selectComparables(current, history);
+  const raceOf = (run: (typeof context.runs)[number]) => recognizeRace({ ...run, elapsedTimeS: run.row.elapsedTimeS, aerobicTrainingEffect: run.row.aerobicTrainingEffect });
+  const race = raceOf(current);
+  // Une course se compare aux courses sur la même distance (3 ans au plus), jamais aux footings.
+  const previousRaces = race
+    ? history.filter((run) => run.localDate >= addDays(current.localDate, -3 * 365)).map((run) => ({ run, race: raceOf(run) })).filter((entry) => entry.race?.label === race.label)
+    : [];
+  const comparables = race
+    ? previousRaces.slice(-5).map(({ run }) => ({ ...run, score: 0, nature: "format" as const, older: daysBetween(run.localDate, current.localDate) > 365 }))
+    : selectComparables(current, history);
   const deltas = computeDeltas(current, comparables);
+  const verdict = race
+    ? raceVerdict(race, previousRaces.map((entry) => ({ localDate: entry.run.localDate, race: entry.race as RaceRecognition })), buildSignals(current.metrics, deltas).filter((signal) => signal.key === "fade" || signal.key === "drift"))
+    : classifyVerdict(current.metrics, deltas);
   const sessionCtx = sessionContext(current, context);
   // Efficacité des sorties faciles des 6 semaines précédant la séance : traduit une FC cible en allure.
   const perBeat = present(history.filter((run) => run.localDate >= addDays(current.localDate, -42) && (run.metrics.family === "easy" || run.metrics.family === "long")).map((run) => run.metrics.aerobic?.speedPerBeat ?? null));
-  const prescription = prescribe({
+  const prescription: Prescription = race ? { status: "none", reason: "effort de course : jugé sur le chrono et la gestion de l'allure, pas sur une consigne d'entraînement" } : prescribe({
     metrics: current.metrics,
     zones: context.profile.zones,
     lactateThresholdSpeedMps: context.profile.lactateThresholdSpeedMps,
@@ -317,6 +331,8 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     restingHeartRateBpm: context.profile.restingHeartRateBpm,
     recentSpeedPerBeat: perBeat.length ? median(perBeat) : null,
     easySamples: easySamplesBefore(history, current.localDate),
+    // FC habituelle de footing vue la veille de la séance : même règle que le conseil du jour (une seule allure facile).
+    easyHeartRateBpm: personalReferenceHeartRate({ zones: context.profile.watchZones ?? context.profile.zones, zonesFromWatch: context.profile.zonesFromWatch, easyRunHeartRates: easyRunHeartRates(history.map((run) => ({ id: run.id, localDate: run.localDate, distanceM: run.distanceM, metrics: run.metrics, sport: run.sport })), addDays(current.localDate, -1)) }).bpm,
     movingTimeS: current.movingTimeS,
     aerobicTrainingEffect: current.row.aerobicTrainingEffect,
     weeklyRunMinutes: history.filter((run) => run.localDate >= addDays(current.localDate, -28)).reduce((sum, run) => sum + (run.movingTimeS ?? 0), 0) / 60 / 4,
@@ -328,14 +344,14 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     raceTargets: context.goal?.raceTargets ?? [],
     efforts: recentEfforts(history, current.localDate),
     reference: comparableReference(deltas),
-    context: { loadAlert: sessionCtx.loadAlertBefore, loadFigure: sessionCtx.loadBefore, qualityBefore: sessionCtx.qualityBefore14d, recoveryFlags: sessionCtx.recovery.flags, verdictLevel: classifyVerdict(current.metrics, deltas).level, qualitySpacingDays: sessionCtx.rhythm.qualitySpacingDays },
+    context: { loadAlert: sessionCtx.loadAlertBefore, loadFigure: sessionCtx.loadBefore, qualityBefore: sessionCtx.qualityBefore14d, recoveryFlags: sessionCtx.recovery.flags, verdictLevel: verdict.level, qualitySpacingDays: sessionCtx.rhythm.qualitySpacingDays },
   });
   return {
     activity: current.row,
     metrics: current.metrics,
     comparables: comparables.map((run) => ({ id: run.id, localDate: run.localDate, name: run.name, title: sessionTitle(run.metrics), ageDays: daysBetween(run.localDate, current.localDate), movingTimeS: run.movingTimeS, distanceM: run.distanceM, mainSpeedMps: run.metrics.mainSpeedMps, mainHeartRateBpm: run.metrics.mainHeartRateBpm, workSpeedMps: run.metrics.work?.averageSpeedMps ?? null, workHeartRateBpm: run.metrics.work?.averageHeartRateBpm ?? null, kind: run.metrics.kind, score: run.score, nature: run.nature, older: run.older })),
     deltas,
-    verdict: voiceDeep(classifyVerdict(current.metrics, deltas), currentRegister()),
+    verdict: voiceDeep(verdict, currentRegister()),
     profile: context.profile,
     goal: context.goal,
     feeling: createFeelingRepository().get(current.id),
@@ -343,6 +359,7 @@ export function analyzeSession(activityId: string, context: Context = loadContex
     prescription: voiceDeep(prescription, currentRegister()),
     goalGaps: voiceDeep(goalGapsFor(context.goal, context.runs, current.localDate, context.profile.lactateThresholdSpeedMps), currentRegister()),
     dynamicsTrend: dynamicsTrend(history.concat(current), current.localDate),
+    race,
   };
 }
 

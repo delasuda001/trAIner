@@ -86,3 +86,25 @@ describe("sortie facile trop intense", () => {
     expect(classifyVerdict({ ...metrics, zoneShares: [0, 0.2, 0.3, 0.4, 0.1] }, deltas(0)).signals.some((entry) => entry.key === "easy_intensity")).toBe(false);
   });
 });
+
+describe("footing jugé sur la zone", () => {
+  const easy: ActivityMetrics = { ...metrics, kind: "endurance", family: "easy", structure: "continuous", work: null, zoneShares: [0.2, 0.75, 0.05, 0, 0] };
+  const continuous = (gain: number): ComparisonDeltas => ({ ...deltas(0), work: null, paceAtEqualHrGainSPerKm: gain });
+
+  it("footing en zone mais plus lent à FC égale : dans tes repères, pas en dessous", () => {
+    const verdict = classifyVerdict(easy, continuous(-9));
+    expect(verdict.level).toBe("in_line");
+    expect(verdict.headline).toBe("Footing réussi : resté en zone facile du début à la fin.");
+    expect(verdict.toWork).toBeNull();
+    expect(verdict.signals.find((signal) => signal.key === "efficiency")?.label).toContain("à lire sur plusieurs semaines");
+  });
+
+  it("footing en zone et plus rapide à FC égale : au-dessus", () => {
+    expect(classifyVerdict(easy, continuous(9)).level).toBe("above");
+  });
+
+  it("footing sorti de la zone : le reproche reste", () => {
+    const hot: ActivityMetrics = { ...easy, zoneShares: [0.1, 0.4, 0.4, 0.1, 0] };
+    expect(classifyVerdict(hot, continuous(-9)).level).toBe("below");
+  });
+});

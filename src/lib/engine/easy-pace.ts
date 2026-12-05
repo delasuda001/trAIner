@@ -1,4 +1,6 @@
+import type { HeartRateZones } from "@/lib/source/types";
 import { median } from "./stats";
+import { zoneRange } from "./zones";
 
 /**
  * Allure facile tirée de ce que la personne court vraiment.
@@ -67,4 +69,39 @@ export function easyPaceRange(model: { fastS: number; slowS: number } | null, ta
   if (model.slowS <= limit) return model;
   const shift = model.slowS - limit;
   return { fastS: model.fastS - shift, slowS: limit };
+}
+
+/** Demi-largeur (s/km) de l'allure du modèle autour du centre de la FC visée. */
+const EASY_PACE_HALF_RANGE_S = 8;
+
+export type EasyTargetInput = {
+  zones: HeartRateZones;
+  restingHeartRateBpm: number;
+  /** Efficacité (m/s par battement au-dessus du repos) de ses sorties faciles récentes. */
+  recentSpeedPerBeat: number | null;
+  easySamples?: EasySample[] | null;
+  /** FC de référence de ses footings (moteur de progression) ; null : milieu de la Z2. */
+  easyHeartRateBpm: number | null;
+};
+
+export type EasyTarget = { zone: string; heartRateLow: number; heartRateHigh: number; paceFastS: number | null; paceSlowS: number | null };
+
+/**
+ * Cible d'un footing en endurance : une seule source pour l'analyse d'une séance (« aurait dû », « prochaine fois »),
+ * la prochaine séance et le conseil du jour. Avant, l'analyse visait le haut de la Z2 et le conseil du jour sa FC
+ * habituelle : deux allures faciles différentes le même jour.
+ * - FC : sa FC habituelle de footing ± 5 bpm, gardée dans la Z2 ; footings habituels sous le plancher de Z2 (zones
+ *   calées sur le seuil, coureur entraîné) : la cible reste sur son effort habituel (seul le plafond compte).
+ * - Allure : traduite de la FC, puis recalée sur ses footings réels courus dans cette fourchette (`easyPaceRange`).
+ */
+export function easyPaceTarget(input: EasyTargetInput): EasyTarget {
+  const [zoneLow, zoneHigh] = zoneRange(2, input.zones);
+  const habitualBelow = input.easyHeartRateBpm != null && input.easyHeartRateBpm < zoneLow;
+  const center = habitualBelow ? (input.easyHeartRateBpm as number) : Math.min(zoneHigh - 3, Math.max(zoneLow + 3, input.easyHeartRateBpm ?? Math.round((zoneLow + zoneHigh) / 2)));
+  const low = Math.max(habitualBelow ? input.zones.floors[0] : zoneLow, center - 5);
+  const high = Math.min(zoneHigh, center + 5);
+  const modelSeconds = input.recentSpeedPerBeat && center > input.restingHeartRateBpm ? 1000 / (input.recentSpeedPerBeat * (center - input.restingHeartRateBpm)) : null;
+  const model = modelSeconds != null ? { fastS: Math.round(modelSeconds - EASY_PACE_HALF_RANGE_S), slowS: Math.round(modelSeconds + EASY_PACE_HALF_RANGE_S) } : null;
+  const range = easyPaceRange(model, { heartRateLow: low, heartRateHigh: high }, input.easySamples);
+  return { zone: habitualBelow ? "Z1–Z2" : "Z2", heartRateLow: low, heartRateHigh: high, paceFastS: range?.fastS ?? null, paceSlowS: range?.slowS ?? null };
 }

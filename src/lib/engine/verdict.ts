@@ -51,8 +51,18 @@ function comparablesText(count: number): string {
   return count === 1 ? "ta seule séance comparable" : `tes ${count} séances comparables`;
 }
 
+/**
+ * Footing resté en zone facile : c'est ce qu'on lui demande. Une allure à FC égale plus lente sur un seul footing
+ * suit la fatigue, la chaleur ou le parcours ; elle ne fait pas un footing « en dessous de tes repères » (la tendance,
+ * elle, se lit sur plusieurs semaines dans la progression). Plus rapide reste une bonne nouvelle.
+ */
+export function easyRunInZone(metrics: Pick<ActivityMetrics, "family" | "zoneShares">): boolean {
+  return metrics.family === "easy" && metrics.zoneShares != null && easyAboveZ2Share(metrics) == null;
+}
+
 export function buildSignals(metrics: ActivityMetrics, deltas: ComparisonDeltas): Signal[] {
   const signals: Signal[] = [];
+  const inZone = easyRunInZone(metrics);
 
   if (metrics.structure === "continuous" && deltas.paceAtEqualHrGainSPerKm != null && deltas.count > 0) {
     const gain = deltas.paceAtEqualHrGainSPerKm;
@@ -64,7 +74,8 @@ export function buildSignals(metrics: ActivityMetrics, deltas: ComparisonDeltas)
     const terrainBias = climbGap != null && Math.abs(climbGap) > CLIMB_GAP_LIMIT_M_PER_KM && Math.abs(gain) >= threshold;
     // Un écart de cette taille d'une sortie à l'autre n'est pas physiologique : FC faussée (capteur) ou parcours très différent.
     const implausible = !terrainBias && Math.abs(gain) > IMPLAUSIBLE_GAIN_S_PER_KM;
-    const tone: SignalTone = terrainBias || implausible ? "neutral" : gain >= threshold ? "good" : gain <= -threshold ? "watch" : "neutral";
+    const slowerOnEasy = inZone && gain <= -threshold;
+    const tone: SignalTone = terrainBias || implausible || slowerOnEasy ? "neutral" : gain >= threshold ? "good" : gain <= -threshold ? "watch" : "neutral";
     const base = Math.abs(gain) < 2 ? `À FC égale, même allure que ${comparablesText(deltas.count)}` : `À FC égale, ${formatNumber(Math.abs(gain))} s/km plus ${gain > 0 ? "rapide" : "lent"} que ${comparablesText(deltas.count)}`;
     signals.push({
       key: "efficiency",
@@ -75,8 +86,14 @@ export function buildSignals(metrics: ActivityMetrics, deltas: ComparisonDeltas)
         ? `${base}, mais avec ${formatNumber(Math.abs(climbGap as number))} m de D+ par km de ${(climbGap as number) > 0 ? "plus" : "moins"} : écart non concluant.`
         : implausible
           ? `${base} : écart trop grand pour être réel (FC du capteur probablement faussée), non concluant.`
-          : `${base}.`,
+          : slowerOnEasy
+            ? `${base} : sur un footing, ça suit la fatigue, la chaleur ou le parcours ; à lire sur plusieurs semaines.`
+            : `${base}.`,
     });
+  }
+
+  if (inZone) {
+    signals.push({ key: "easy_in_zone", tone: "good", weight: 1, primary: false, label: "Sortie restée en zone facile : c'est ce qu'on attend d'un footing." });
   }
 
   if (metrics.work && deltas.work && deltas.count > 0) {
@@ -157,10 +174,13 @@ export function classifyVerdict(metrics: ActivityMetrics, deltas: ComparisonDelt
   const title = sessionTitle(metrics);
   const best = [...signals].filter((signal) => signal.tone === "good").sort((a, b) => b.weight - a.weight)[0];
   const worst = [...signals].filter((signal) => signal.tone === "watch").sort((a, b) => b.weight - a.weight)[0];
+  const easyDone = easyRunInZone(metrics) && level === "in_line";
   const headline =
     level === "no_reference"
       ? `${title} : pas de séance comparable récente, elle servira de repère.`
-      : primary && primary.tone !== "neutral"
+      : easyDone
+        ? "Footing réussi : resté en zone facile du début à la fin."
+        : primary && primary.tone !== "neutral"
         ? primary.label
         : `${title} ${level === "above" ? "au-dessus de" : level === "below" ? "en dessous de" : "dans la ligne de"} ${comparablesText(deltas.count)}.`;
   return { level, headline, signals, wentWell: best?.label ?? null, toWork: worst?.label ?? null, fewComparables: deltas.count > 0 && deltas.count < MIN_SOLID_COMPARABLES };

@@ -23,7 +23,16 @@ describe("recalibrateEasyZones", () => {
   });
 
   it("ne touche jamais des zones ancrées sur une FC seuil mesurée", () => {
-    expect(recalibrateEasyZones({ ...genericZones, lactateThresholdHeartRateBpm: 169 }, easyAverages)).toBeNull();
+    expect(recalibrateEasyZones({ ...genericZones, lactateThresholdHeartRateBpm: 169, method: "LACTATE_THRESHOLD" }, easyAverages)).toBeNull();
+  });
+
+  it("zones de la montre en % de FC max avec une FC seuil mesurée : facile jusqu'à 85 % du seuil au moins", () => {
+    const watch: HeartRateZones = { floors: [86, 103, 120, 137, 154], maxHeartRateBpm: 171, lactateThresholdHeartRateBpm: 151, method: "HR_MAX" };
+    const result = recalibrateEasyZones(watch, [118, 121, 122, 123, 125]);
+    expect(result?.zones.floors).toEqual([86, 112, 129, 137, 154]);
+    expect(result?.recalibration.basis).toBe("threshold");
+    // Z2 déjà assez haute face au seuil : rien ne bouge.
+    expect(recalibrateEasyZones({ ...watch, floors: [86, 110, 127, 137, 154] }, [118, 121, 122, 123, 125])).toBeNull();
   });
 
   it("ne se déclenche pas si les footings restent dans la Z2 (médiane < haut de Z2 + 5) ou s'il y en a moins de 5", () => {

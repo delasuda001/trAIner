@@ -204,6 +204,7 @@ export function sessionPayload(analysis: SessionAnalysis) {
     goalLever: primaryGap(analysis.goalGaps)?.main ?? null,
     // Tendance des semaines précédentes, limitée aux indicateurs que cette séance mesure (jamais un chiffre de ceinture sur une séance sans).
     dynamicsTrend: trendLinesFor(analysis.dynamicsTrend, analysis.metrics),
+    race: analysis.race,
   });
 }
 

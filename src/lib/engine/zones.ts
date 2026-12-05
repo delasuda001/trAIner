@@ -48,7 +48,11 @@ export type ZonesSource = "watch" | "history" | "default";
 
 /** D'où viennent les zones, en une phrase courte (affichée sous le calendrier et dans la séance). */
 export function zonesSourceSentence(zones: HeartRateZones, source: ZonesSource, recalibration?: EasyZonesRecalibration | null): string {
-  const recalibrated = recalibration ? ` Z2 recalée sur tes footings (médiane ${recalibration.easyMedianBpm} bpm sur ${recalibration.runs} sorties) : haut de Z2 à ${recalibration.z2HighBpm} bpm au lieu de ${recalibration.watchZ2HighBpm}.` : "";
+  const recalibrated = !recalibration
+    ? ""
+    : recalibration.basis === "threshold"
+      ? ` Z2 relevée d'après ton seuil (${zones.lactateThresholdHeartRateBpm} bpm) : haut de Z2 à ${recalibration.z2HighBpm} bpm au lieu de ${recalibration.watchZ2HighBpm} (zones de la montre en % de FC max).`
+      : ` Z2 recalée sur tes footings (médiane ${recalibration.easyMedianBpm} bpm sur ${recalibration.runs} sorties) : haut de Z2 à ${recalibration.z2HighBpm} bpm au lieu de ${recalibration.watchZ2HighBpm}.`;
   if (source === "watch") {
     const lthr = zones.lactateThresholdHeartRateBpm;
     const parts = [lthr ? `seuil ${lthr} bpm${thresholdAtZ4Z5Boundary(zones) ? ", à la limite Z4/Z5" : ""}` : null, zones.maxHeartRateBpm ? `FC max ${zones.maxHeartRateBpm} bpm` : null].filter(Boolean);
@@ -101,13 +105,25 @@ export type EasyZonesRecalibration = {
   /** Haut de la Z2 recalée. */
   z2HighBpm: number;
   runs: number;
+  /** « threshold » : relevée d'après la FC seuil mesurée (zones de la montre en % de FC max). Absent : d'après ses footings. */
+  basis?: "footings" | "threshold";
 };
+
+/** Haut minimal du « facile » face à une FC seuil mesurée (zones en % de FC max). */
+const EASY_CEILING_SHARE_OF_THRESHOLD = 0.85;
+/** Écart (bpm) à partir duquel la Z2 de la montre est jugée trop basse face au seuil. */
+const THRESHOLD_GAP_TRIGGER_BPM = 4;
 
 function quantile(sorted: number[], share: number): number {
   const position = (sorted.length - 1) * share;
   const low = Math.floor(position);
   const high = Math.ceil(position);
   return sorted[low] + (sorted[high] - sorted[low]) * (position - low);
+}
+
+/** Zones calculées en % de FC max (réglage de la montre ou déduites de l'historique), même si une FC seuil est connue. */
+export function zonesFromMaxHeartRate(zones: HeartRateZones): boolean {
+  return /MAX_HR|HR_MAX/.test(zones.method ?? "");
 }
 
 /**
@@ -120,19 +136,32 @@ function quantile(sorted: number[], share: number): number {
  * Zones ancrées sur une FC seuil : jamais touchées (elles sont mesurées).
  */
 export function recalibrateEasyZones(zones: HeartRateZones, easyRunHeartRates: number[]): { zones: HeartRateZones; recalibration: EasyZonesRecalibration } | null {
-  if (zones.lactateThresholdHeartRateBpm != null) return null;
-  const easy = easyRunHeartRates.filter((value) => value > 0).sort((a, b) => a - b);
-  if (easy.length < MIN_EASY_RUNS_FOR_RECALIBRATION) return null;
+  // Zones ancrées sur la FC seuil (mesurées) : jamais touchées. Zones en % de FC max avec une FC seuil connue à côté
+  // (montre réglée sur la FC max) : la Z2 vient de la FC max, pas du seuil ; elle peut être trop basse comme les autres.
+  const lthr = zones.lactateThresholdHeartRateBpm;
+  if (lthr != null && !zonesFromMaxHeartRate(zones)) return null;
   const [z1, z2, z3, z4, z5] = zones.floors;
   const watchZ2High = z3 - 1;
-  const easyMedian = quantile(easy, 0.5);
-  if (easyMedian < watchZ2High + EASY_ABOVE_Z2_MARGIN_BPM) return null;
-  const z2High = Math.min(z4 - Z4_GAP_BPM, Math.round(quantile(easy, 0.9)) + AVERAGE_TO_PEAK_MARGIN_BPM);
-  if (z2High <= watchZ2High) return null;
-  const shift = z2High - watchZ2High;
-  const z2Low = Math.min(z2 + shift, z2High - MIN_Z2_WIDTH_BPM);
-  return {
-    zones: { ...zones, floors: [z1, z2Low, z2High + 1, z4, z5] },
-    recalibration: { easyMedianBpm: Math.round(easyMedian), watchZ2HighBpm: watchZ2High, z2HighBpm: z2High, runs: easy.length },
+  const easy = easyRunHeartRates.filter((value) => value > 0).sort((a, b) => a - b);
+  const easyMedian = easy.length ? quantile(easy, 0.5) : null;
+  const shifted = (z2High: number, basis: EasyZonesRecalibration["basis"]) => {
+    if (z2High <= watchZ2High) return null;
+    const z2Low = Math.min(z2 + (z2High - watchZ2High), z2High - MIN_Z2_WIDTH_BPM);
+    return {
+      zones: { ...zones, floors: [z1, z2Low, z2High + 1, z4, z5] as HeartRateZones["floors"] },
+      recalibration: { easyMedianBpm: easyMedian != null ? Math.round(easyMedian) : 0, watchZ2HighBpm: watchZ2High, z2HighBpm: z2High, runs: easy.length, ...(basis === "threshold" ? { basis } : {}) },
+    };
   };
+  // 1. Ses footings tournent nettement au-dessus de la Z2.
+  if (easy.length >= MIN_EASY_RUNS_FOR_RECALIBRATION && easyMedian != null && easyMedian >= watchZ2High + EASY_ABOVE_Z2_MARGIN_BPM) {
+    const fromRuns = shifted(Math.min(z4 - Z4_GAP_BPM, Math.round(quantile(easy, 0.9)) + AVERAGE_TO_PEAK_MARGIN_BPM), "footings");
+    if (fromRuns) return fromRuns;
+  }
+  // 2. FC seuil mesurée par la montre, zones en % de FC max : le facile va au moins jusqu'à 85 % de la FC seuil
+  //    (bas de la Z2 de Friel). Sinon des footings à 80 % du seuil sont reprochés « trop intenses ».
+  if (lthr != null) {
+    const ceiling = Math.min(z4 - Z4_GAP_BPM, Math.round(lthr * EASY_CEILING_SHARE_OF_THRESHOLD));
+    if (ceiling >= watchZ2High + THRESHOLD_GAP_TRIGGER_BPM) return shifted(ceiling, "threshold");
+  }
+  return null;
 }
