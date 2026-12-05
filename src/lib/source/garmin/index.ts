@@ -15,6 +15,8 @@ import {
 } from "./schemas";
 
 const PAGE_SIZE = 100;
+/** Plafond de pages (20 000 activités) : protège d’une pagination qui ne s’arrêterait pas. */
+const MAX_PAGES = 200;
 /** Fenêtres maximales acceptées par l'API (constatées : 31 j pour le sommeil, ~90 j pour le reste). */
 const WELLNESS_CHUNK_DAYS = 28;
 const HRV_CHUNK_DAYS = 180;
@@ -35,10 +37,15 @@ export class GarminSource implements DataSource {
   async listActivities(since: Date | null): Promise<ActivitySummary[]> {
     const results: ActivitySummary[] = [];
     const startDate = since ? since.toISOString().slice(0, 10) : null;
-    for (let start = 0; ; start += PAGE_SIZE) {
+    let previousFirst: string | null = null;
+    for (let start = 0; start < MAX_PAGES * PAGE_SIZE; start += PAGE_SIZE) {
       const params = new URLSearchParams({ start: String(start), limit: String(PAGE_SIZE) });
       if (startDate) params.set("startDate", startDate);
       const raw = garminActivityListSchema.parse((await this.client.getJson(`/activitylist-service/activities/search/activities?${params}`)) ?? []);
+      // Garde-fou : une page identique à la précédente (pagination ignorée) arrête le listage.
+      const first = raw.length > 0 ? JSON.stringify(raw[0]) : null;
+      if (first !== null && first === previousFirst) break;
+      previousFirst = first;
       for (const entry of raw) {
         const parsed = garminActivityListItemSchema.safeParse(entry);
         if (!parsed.success) continue;

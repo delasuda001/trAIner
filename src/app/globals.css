@@ -152,6 +152,8 @@ h1, h2, h3, p { margin: 0; }
 .card-next .alt { border-color: var(--fixed-ink); color: var(--fixed-ink); }
 .card-next a { color: var(--fixed-ink); text-decoration: underline; text-underline-offset: 3px; }
 .card-next .glyph { border-color: var(--fixed-ink); }
+/* Boutons discrets (retirer la contrainte, flèches des options) : encre fixe, sinon presque invisibles en sombre sur le jaune. */
+.card-next .btn-ghost { color: var(--fixed-ink); }
 
 /* Sticker : un seul par écran, sur la carte séance. */
 .sticker { position: absolute; top: -18px; right: 20px; width: 86px; height: 86px; border-radius: 50%; background: var(--sl-pink); border: var(--sl-stroke) solid var(--fixed-ink); color: var(--fixed-ink); display: grid; place-items: center; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 13px; line-height: 1.05; padding: 10px; transform: rotate(12deg); letter-spacing: -0.02em; }
@@ -922,7 +924,9 @@ html[data-tour="/"] .nav a[href="/"], html[data-tour="/coach"] .nav a[href="/coa
 }
 
 /* Chat du coach : texte long (adresses, listes) qui ne déborde pas de la bulle ; question refusée par le quota. */
-.chat-log .bubble { min-width: 0; overflow-wrap: anywhere; }
+.chat-log .bubble { min-width: 0; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); }
+/* La signature (modèle · date) ne doit pas imposer sa largeur à la bulle sur téléphone. */
+.chat-log .coach-stamp { white-space: normal; flex-wrap: wrap; }
 .chat-log .bubble p { margin: 0; }
 .chat-log .bubble .evidence { overflow-wrap: anywhere; }
 .bubble.refused { opacity: 0.7; border-style: dashed; }
@@ -1031,3 +1035,9 @@ html[data-view-as] .topbar { top: 37px; }
 .morph-card .sheet-close, .morph-card .card-eyebrow, .morph-card .coach-tag { color: var(--fixed-ink, #15151e); }
 /* Le bouton « Un retour ? » flotte en bas à droite : de la place sous le dernier contenu pour qu'il ne le cache pas. */
 @media (min-width: 701px) { body { padding-bottom: 56px; } }
+
+/* Téléphone : la colonne « Vitesse relative » des laps cède la place à l'allure et à la FC. */
+@media (max-width: 560px) {
+  table.data th.bar-cell, table.data td.bar-cell { display: none; }
+  table.data th, table.data td { padding-left: 5px; padding-right: 5px; }
+}

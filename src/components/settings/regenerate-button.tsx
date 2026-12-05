@@ -49,7 +49,7 @@ export function RegenerateButton({ model, whose = "mes" }: { model: string; whos
   const label = LABELS[model] ?? model;
   return (
     <div style={{ marginTop: 14 }}>
-      <button type="button" className="btn" onClick={() => void start()} disabled={status?.running}>
+      <button type="button" className="btn" style={{ whiteSpace: "normal", textAlign: "left" }} onClick={() => void start()} disabled={status?.running}>
         <RefreshCw size={14} /> Refaire {whose} analyses récentes avec {label}{pending ? ` (${pending})` : ""}
       </button>
       <p className="muted small" style={{ marginTop: 6 }}>

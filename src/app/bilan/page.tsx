@@ -21,7 +21,7 @@ function Detail({ review }: { review: StoredWeeklyReview }) {
             <thead><tr><th>Quoi</th><th>Type</th><th>Pertinence</th><th>Actionnable</th><th>Jugement</th></tr></thead>
             <tbody>
               {output.items.map((item) => (
-                <tr key={`${item.ref}-${item.kind}`}><td>{item.ref}</td><td className="muted">{item.kind}</td><td className="score">{item.relevance}/5</td><td className="score">{item.actionability}/5</td><td>{item.verdict}</td></tr>
+                <tr key={`${item.ref}-${item.kind}`}><td>{item.ref}</td><td className="muted">{item.kind}</td><td className="score">{item.relevance}/5</td><td className="score">{item.actionability}/5</td><td style={{ whiteSpace: "normal", minWidth: 280 }}>{item.verdict}</td></tr>
               ))}
             </tbody>
           </table>

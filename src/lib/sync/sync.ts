@@ -7,8 +7,17 @@ import type { createWellnessRepository } from "@/lib/db/repositories/wellness-re
 
 /** Sports dont on télécharge les séries détaillées à la synchronisation (les autres : à la demande). */
 export const DETAILED_SPORTS: ReadonlySet<Sport> = new Set(["running", "trail_running", "treadmill_running"]);
-/** Recouvrement à chaque synchro incrémentale, pour récupérer les modifications récentes. */
+/** Recouvrement du bien-être à chaque synchro incrémentale, pour récupérer les modifications récentes. */
 const OVERLAP_DAYS = 3;
+/**
+ * Recouvrement des activités : la reprise part de la plus récente, tous sports confondus. Une course synchronisée
+ * en retard (montre branchée après une marche enregistrée au téléphone) doit quand même être importée.
+ */
+const ACTIVITY_OVERLAP_DAYS = 14;
+/** Séries en échec (réseau, 429) retentées au plus une fois par heure, sur les 30 derniers jours. */
+const FAILED_RETRY_INTERVAL_MS = 3_600_000;
+const FAILED_RETRY_WINDOW_DAYS = 30;
+export const DETAIL_RETRY_KEY = "detail_retry_at";
 const WELLNESS_BACKFILL_DAYS = 400;
 const DETAIL_CONCURRENCY = 3;
 
@@ -56,6 +65,8 @@ export type SyncResult = {
   pendingDetails: number;
   wellnessDays: number;
   totalActivities: number;
+  /** Étapes secondaires (bien-être, profil) en échec : les activités sont tout de même enregistrées. */
+  warnings: string[];
 };
 
 export function initialDetailStatus(summary: ActivitySummary): "pending" | "skipped" {
@@ -101,8 +112,13 @@ export async function runSync(deps: SyncDependencies, options: SyncOptions): Pro
       deps.activities.requeueDetails([...DETAILED_SPORTS], DYNAMICS_REFETCH_SINCE);
       deps.state.set(DETAIL_SCHEMA_KEY, DETAIL_SCHEMA_VERSION);
     }
+    const lastRetry = deps.state.get(DETAIL_RETRY_KEY, z.string());
+    if (!lastRetry || now.getTime() - Date.parse(lastRetry) >= FAILED_RETRY_INTERVAL_MS) {
+      deps.activities.requeueFailed(new Date(now.getTime() - FAILED_RETRY_WINDOW_DAYS * 86_400_000).toISOString());
+      deps.state.set(DETAIL_RETRY_KEY, now.toISOString());
+    }
     const latest = deps.activities.latestStart(source);
-    const since = latest ? new Date(Date.parse(latest) - OVERLAP_DAYS * 86_400_000) : (options.historyStart ?? null);
+    const since = latest ? new Date(Date.parse(latest) - ACTIVITY_OVERLAP_DAYS * 86_400_000) : (options.historyStart ?? null);
     const summaries = await deps.source.listActivities(since);
     const { inserted } = deps.activities.upsertSummaries(source, summaries, initialDetailStatus, now.toISOString());
 
@@ -121,19 +137,30 @@ export async function runSync(deps: SyncDependencies, options: SyncOptions): Pro
       }
     });
 
+    const warnings: string[] = [];
     const today = localDate(now);
-    const latestWellness = deps.wellness.latestDate();
-    const wellnessStart = latestWellness ? addDays(latestWellness, -OVERLAP_DAYS) : addDays(today, -(options.wellnessBackfillDays ?? WELLNESS_BACKFILL_DAYS));
-    const days = await deps.source.getWellness(wellnessStart, today);
-    deps.wellness.upsert(days, now.toISOString());
+    let wellnessDays = 0;
+    try {
+      const latestWellness = deps.wellness.latestDate();
+      const wellnessStart = latestWellness ? addDays(latestWellness, -OVERLAP_DAYS) : addDays(today, -(options.wellnessBackfillDays ?? WELLNESS_BACKFILL_DAYS));
+      const days = await deps.source.getWellness(wellnessStart, today);
+      deps.wellness.upsert(days, now.toISOString());
+      wellnessDays = days.length;
+    } catch (error) {
+      warnings.push(`Bien-être non synchronisé : ${(error as Error).message}`);
+    }
 
-    const latestRun = summaries.find((summary) => DETAILED_SPORTS.has(summary.sport)) ?? null;
-    const profile: AthleteProfile = await deps.source.getAthleteProfile(latestRun?.sourceId);
-    const previousProfile = deps.state.get(PROFILE_KEY, athleteProfileSchema);
-    deps.state.set(PROFILE_KEY, {
-      heartRateZones: profile.heartRateZones ?? previousProfile?.heartRateZones ?? null,
-      lactateThresholdSpeedMps: profile.lactateThresholdSpeedMps ?? previousProfile?.lactateThresholdSpeedMps ?? null,
-    });
+    try {
+      const latestRun = summaries.find((summary) => DETAILED_SPORTS.has(summary.sport)) ?? null;
+      const profile: AthleteProfile = await deps.source.getAthleteProfile(latestRun?.sourceId);
+      const previousProfile = deps.state.get(PROFILE_KEY, athleteProfileSchema);
+      deps.state.set(PROFILE_KEY, {
+        heartRateZones: profile.heartRateZones ?? previousProfile?.heartRateZones ?? null,
+        lactateThresholdSpeedMps: profile.lactateThresholdSpeedMps ?? previousProfile?.lactateThresholdSpeedMps ?? null,
+      });
+    } catch (error) {
+      warnings.push(`Profil (zones, seuil) non synchronisé : ${(error as Error).message}`);
+    }
 
     deps.state.set(SYNC_STATE_KEY, { lastSuccessAt: now.toISOString(), lastAttemptAt: now.toISOString(), lastError: null });
     const insertedSet = new Set(inserted);
@@ -145,8 +172,9 @@ export async function runSync(deps: SyncDependencies, options: SyncOptions): Pro
       detailsFetched,
       detailsFailed,
       pendingDetails: deps.activities.countPendingDetails(detailSinceUtc),
-      wellnessDays: days.length,
+      wellnessDays,
       totalActivities: deps.activities.count(),
+      warnings,
     };
   } catch (error) {
     deps.state.set(SYNC_STATE_KEY, { ...previous, lastAttemptAt: now.toISOString(), lastError: (error as Error).message });

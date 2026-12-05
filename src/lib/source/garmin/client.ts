@@ -11,6 +11,7 @@ export const GARMIN_BASE_URL = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
 /** Marge de sécurité : on renouvelle le jeton avant ses 24 h. */
 const TOKEN_LIFETIME_MS = 20 * 60 * 60 * 1000;
+const MAX_RETRY_AFTER_S = 30;
 const MAX_ATTEMPTS = 4;
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -89,6 +90,8 @@ export class GarminClient {
       }
       if ((response.status === 429 || response.status >= 500) && attempt < MAX_ATTEMPTS) {
         const retryAfter = Number(response.headers.get("retry-after"));
+        // Plafond de 30 s : un Retry-After d'une heure bloquerait la synchro (et la requête HTTP) bien trop longtemps.
+        if (Number.isFinite(retryAfter) && retryAfter > MAX_RETRY_AFTER_S) return response;
         await this.sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * 2 ** (attempt - 1));
         continue;
       }

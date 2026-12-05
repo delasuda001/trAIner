@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const device = deviceLabel(request.headers.get("user-agent"));
   const registry = getRegistry();
   const now = Date.now();
-  if (loginThrottle.lockedFor(address, now)) {
+  if (loginThrottle.keyLockedFor(address, now)) {
     registry.logLogin({ profileId: null, method: "invitation", outcome: "locked", address, device });
     return relativeRedirect("/connexion?invitation=bloquee");
   }

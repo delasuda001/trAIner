@@ -5,7 +5,7 @@ import { getLlmClient } from "@/lib/coach";
 import { buildChatPrompt, CHAT_HISTORY_MESSAGES, CHAT_SYSTEM_PROMPT, chatAnswerJsonSchema, chatAnswerSchema, type ChatAnswer } from "@/lib/coach/chat-coach";
 import { DAY_INDEX, saveWeekConstraint } from "./week-constraint";
 import { LLM_FAILURE_MESSAGES, LlmError, type LlmFailureKind } from "@/lib/coach/llm";
-import { allowedNumbers, collectText, excerpt, findUnsupportedMultiples, findUnsupportedNumbers, findZoneContradictions } from "@/lib/coach/number-guard";
+import { allowedNumbers, collectText, excerpt, findStateJudgements, findUnsupportedMultiples, findUnsupportedNumbers, findZoneContradictions } from "@/lib/coach/number-guard";
 import { createChatRepository, type ChatMessage } from "@/lib/db/repositories/chat-repository";
 import { PROGRESSION_LABELS } from "@/lib/engine/explain";
 import { VERDICT_LABELS } from "@/lib/engine/verdict";
@@ -162,7 +162,7 @@ export async function askCoach(question: string, activityId: string | null = nul
         throw error;
       }
       const text = collectText(response.data);
-      const issues = [...findUnsupportedNumbers(text, allowed), ...findZoneContradictions(text, zoneOfHr), ...findUnsupportedMultiples(text, { context, question, history })];
+      const issues = [...findUnsupportedNumbers(text, allowed), ...findZoneContradictions(text, zoneOfHr), ...findUnsupportedMultiples(text, { context, question, history }), ...findStateJudgements(text)];
       recordUsage("chat", null, response.model, issues.length ? "rejected" : "ok", response.usage);
       if (!issues.length) {
         // Certains modèles écrivent « \n » en toutes lettres dans le JSON : on rétablit les sauts de ligne.

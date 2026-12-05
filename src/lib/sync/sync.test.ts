@@ -66,13 +66,13 @@ describe("runSync", () => {
     expect(createAppStateRepository(database).get(PROFILE_KEY, athleteProfileSchema)?.heartRateZones?.lactateThresholdHeartRateBpm).toBe(169);
   });
 
-  it("est incrémentale : repart de la dernière activité moins 3 jours, sans doublon", async () => {
+  it("est incrémentale : repart de la dernière activité moins 14 jours, sans doublon", async () => {
     const activities = [summary("1", "2026-10-01T10:00:00Z"), summary("2", "2026-11-12T10:00:00Z")];
     const fake = fakeSource(activities);
     await runSync(deps(fake.source), { detailBudget: 10 });
     activities.push(summary("4", "2026-11-15T08:00:00Z"));
     const second = await runSync(deps(fake.source), { detailBudget: 10 });
-    expect(fake.listCalls[1]?.toISOString()).toBe("2026-11-09T10:00:00.000Z");
+    expect(fake.listCalls[1]?.toISOString()).toBe("2026-10-29T10:00:00.000Z");
     expect(second.newActivityIds).toEqual(["garmin:4"]);
     expect(second.totalActivities).toBe(3);
   });

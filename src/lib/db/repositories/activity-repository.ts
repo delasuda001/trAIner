@@ -115,6 +115,13 @@ export function createActivityRepository(database: AppDatabase = getDb()) {
       return rows.length;
     },
 
+    /** Repasse en « à télécharger » les séries en échec depuis une date (échec passager : réseau, 429). */
+    requeueFailed(sinceUtc: string): number {
+      const rows = database.select({ id: activities.id }).from(activities).where(and(eq(activities.detailStatus, "failed"), gte(activities.startTimeUtc, sinceUtc))).all();
+      for (const row of rows) database.update(activities).set({ detailStatus: "pending" }).where(eq(activities.id, row.id)).run();
+      return rows.length;
+    },
+
     setDetailStatus(id: string, status: DetailStatus): void {
       database.update(activities).set({ detailStatus: status, updatedAt: new Date().toISOString() }).where(eq(activities.id, id)).run();
     },

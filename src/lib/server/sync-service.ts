@@ -66,7 +66,13 @@ export function syncNow(member: Member, detailBudget = 40): Promise<SyncResult> 
   const task = runSync(
     { source: sourceFor(member), activities: createActivityRepository(), wellness: createWellnessRepository(), state: createAppStateRepository() },
     syncOptionsFor(member, new Date(), detailBudget),
-  ).finally(() => inFlight.delete(member.id));
+  )
+    .then((result) => {
+      // Étapes secondaires en échec : journal sans secret (le message vient du client Garmin, sans clé ni jeton).
+      for (const warning of result.warnings) console.warn(`[sync ${member.id}] ${warning}`);
+      return result;
+    })
+    .finally(() => inFlight.delete(member.id));
   inFlight.set(member.id, task);
   return task;
 }

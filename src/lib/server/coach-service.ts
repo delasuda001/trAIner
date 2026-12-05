@@ -19,6 +19,7 @@ import { requireActiveMember } from "@/lib/profiles/context";
 import { systemPromptFor } from "@/lib/coach/athlete";
 import { fingerprintMatch, hashPayload, storedFingerprint } from "@/lib/coach/fingerprint";
 import { checkQuota } from "./quota";
+import { TASK_ESTIMATE } from "@/lib/bench/budget";
 import { recordFailure, recordUsage, refreshRateLimits } from "./usage";
 import { analyzeSession, getDashboard, loadContext, type Dashboard, type SessionAnalysis } from "./analytics";
 
@@ -56,6 +57,11 @@ type Job<T> = {
 };
 
 const inFlight = new Map<string, Promise<CoachResult<unknown>>>();
+/**
+ * Appels en cours par profil : la consommation n'est enregistrée qu'après la réponse, donc chaque appel en cours
+ * réserve son estimation dans le contrôle des plafonds (sinon 30 demandes lancées ensemble passeraient toutes).
+ */
+const pendingCalls = new Map<string, number>();
 
 function hashOf(job: Job<unknown>): string {
   return hashPayload(job.promptVersion, job.payload);
@@ -126,10 +132,13 @@ async function generate<T>(job: Job<T>, options: { preparation?: boolean; operat
   // Plafonds du test familial : vérifiés seulement quand un appel serait réellement fait.
   // Relevé de l'abonnement de moins de 2 min avant de décider (sans token, ≈ 1 s au plus).
   if (!options.operator) await refreshRateLimits({ maxAgeMs: 2 * 60_000, waitMs: 4_000 });
-  const quota = options.operator ? { allowed: true as const } : checkQuota(undefined, options);
+  const memberId = requireActiveMember().id;
+  const reserved = pendingCalls.get(memberId) ?? 0;
+  const quota = options.operator ? { allowed: true as const } : checkQuota(TASK_ESTIMATE.generation * (reserved + 1), options);
   const usageKind = options.preparation || options.operator ? "prepare" : job.kind;
   if (!quota.allowed) return { status: "error", kind: "quota", message: quota.message, freesAt: quota.freesAt };
 
+  pendingCalls.set(memberId, reserved + 1);
   const task = (async (): Promise<CoachResult<T>> => {
     const allowed = allowedNumbers(job.payload);
     let prompt = job.prompt;
@@ -166,6 +175,9 @@ async function generate<T>(job: Job<T>, options: { preparation?: boolean; operat
       return { status: "error", kind, message: LLM_FAILURE_MESSAGES[kind] };
     } finally {
       inFlight.delete(key);
+      const left = (pendingCalls.get(memberId) ?? 1) - 1;
+      if (left > 0) pendingCalls.set(memberId, left);
+      else pendingCalls.delete(memberId);
     }
   })();
   inFlight.set(key, task as Promise<CoachResult<unknown>>);

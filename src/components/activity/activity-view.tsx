@@ -397,7 +397,7 @@ export function ActivityView({ view, coach, versions = [], viewing = null }: { v
         <section className="card section">
           <div className="section-head">
             <h2 className="section-title">Allure et fréquence cardiaque</h2>
-            <span className="section-note">survole pour lire les valeurs</span>
+            <span className="section-note">touche ou survole pour lire les valeurs</span>
           </div>
           <SessionStreamCharts points={view.chart} zoneFloors={view.profile.zones.floors} reps={reps} />
         </section>

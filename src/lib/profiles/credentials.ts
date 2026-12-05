@@ -112,6 +112,14 @@ export function createLoginThrottle(options: { perKeyFailures?: number; perKeyLo
       const entry = byKey.get(key);
       return Math.max(entry && entry.lockedUntil > now ? entry.lockedUntil - now : 0, globalLockedUntil > now ? globalLockedUntil - now : 0);
     },
+    /**
+     * Attente propre à cette adresse, sans le blocage global : pour les liens d'invitation (jeton de 256 bits,
+     * impossible à deviner), qu'un attaquant ne doit pas pouvoir bloquer pour tout le monde en ratant des codes.
+     */
+    keyLockedFor(key: string, now: number): number {
+      const entry = byKey.get(key);
+      return entry && entry.lockedUntil > now ? entry.lockedUntil - now : 0;
+    },
     fail(key: string, now: number): void {
       const entry = byKey.get(key) ?? { count: 0, lockedUntil: 0 };
       entry.count += 1;

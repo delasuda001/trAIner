@@ -44,5 +44,7 @@ describe("freinage des essais", () => {
     for (let index = 0; index < 20; index += 1) throttle.fail(`10.0.0.${index}`, index);
     expect(throttle.lockedFor("8.8.8.8", 100)).toBeGreaterThan(0);
     expect(throttle.lockedFor("8.8.8.8", 70_000)).toBe(0);
+    // Les liens d'invitation ne subissent pas le blocage global, seulement celui de leur adresse.
+    expect(throttle.keyLockedFor("8.8.8.8", 100)).toBe(0);
   });
 });

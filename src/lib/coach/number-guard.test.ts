@@ -49,6 +49,8 @@ describe("findStateJudgements", () => {
     expect(findStateJudgements("Tu es fatigué après cette semaine.")).toHaveLength(1);
     expect(findStateJudgements("VFC de 65 ms dans votre plage habituelle ; sommeil de 7 h 13.")).toEqual([]);
     expect(findStateJudgements("Un départ frais et facile, la fin aussi facile que le début.")).toEqual([]);
+    expect(findStateJudgements("Profite de cette bonne forme pour la séance de jeudi.")).toHaveLength(1);
+    expect(findStateJudgements("Ton corps n'était pas au top, un petit signe de fatigue.")).toHaveLength(2);
   });
 });
 
